@@ -29,7 +29,7 @@
 ssh -N -R <对端隧道端口>:127.0.0.1:<本端实际信箱端口> <对端 SSH 目标>
 ```
 
-在落点端配置目录 `tunnels/` 留标记文件 (记发起 session, 端口, 时间, 撤除时删除); 长期隧道核对 SSH `ClientAliveInterval`/`ClientAliveCountMax` 回收残余监听. 邻居持久存于 DB (`neighbors.json` 仅启动导入, 永久删除需同步删文件); 换址同步核对防火墙许可与邻居地址再补投滞留信. 同网段用 `join-fleet <SSH目标>` 同步 fleet key. 拉窗设备前提与兼容见 [pull-window.md](pull-window.md).
+在落点端配置目录 `tunnels/` 留标记文件 (记发起 session, 端口, 时间, 撤除时删除); `<对端隧道端口>` 须取合法空闲值并避开本机信箱扫描段 (`38417-38426`); 长期隧道核对 SSH `ClientAliveInterval`/`ClientAliveCountMax` 回收残余监听. 邻居持久存于 DB (`neighbors.json` 仅启动导入, 永久删除需同步删文件); 换址同步核对防火墙许可与邻居地址再补投滞留信. 同网段用 `join-fleet <SSH目标>` 同步 fleet key. 拉窗设备前提与兼容见 [pull-window.md](pull-window.md).
 
 ## 管理接口与协议边界
 

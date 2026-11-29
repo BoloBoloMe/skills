@@ -78,15 +78,15 @@ def small_roadmap(path: Path) -> Path:
 
 
 def workflow_roadmap(path: Path) -> Path:
-    """五个新类型共用目录, 加一个显式无输入/无目录的操作节点."""
+    """四个新类型共用目录, 加一个显式无输入/无目录的操作节点."""
     ms = {}
     for i, (kind, _) in enumerate([*WORKFLOW_TYPES, ("task", "操作")], 1):
         ms["milestone-%02d" % i] = {
             "title": "流程 %02d" % i, "type": kind, "question": "检查输入输出",
             "status": "待处理", "blocked_by": [] if i == 1 else ["milestone-%02d" % (i - 1)],
             "inputs": [{"content": '已确认决策 <img src=x onerror="window.__ioInjected=true">',
-                        "source": "docs/changes/visual/DECISIONS.md"}] if i <= 5 else [],
-            "output_dir": "docs/changes/visual/" if i <= 5 else None,
+                        "source": "docs/changes/visual/DECISIONS.md"}] if i <= len(WORKFLOW_TYPES) else [],
+            "output_dir": "docs/changes/visual/" if i <= len(WORKFLOW_TYPES) else None,
             "artifacts": [], "close_summary": None,
         }
     return write_roadmap(path, ms, "流程输入输出巡检")
@@ -296,7 +296,7 @@ def run(port: int, fixtures: dict) -> None:
         report("星球光照朝向终点", ok_light,
                "左/右半亮度 " + ", ".join("%.0f/%.0f" % (h["left"], h["right"]) for h in halves))
 
-        # 五个新类型与里程碑输入/输出: 真实画布选点, 不直接调用页面内部函数
+        # 四个新类型与里程碑输入/输出: 真实画布选点, 不直接调用页面内部函数
         workflow = browser.new_page(viewport=VIEW)
         workflow.on("pageerror", lambda e: errors.append(str(e)[:150]))
         workflow.add_init_script(script="""(() => {
@@ -308,15 +308,15 @@ def run(port: int, fixtures: dict) -> None:
           };
         })()""")
         workflow.goto(url(port, fixtures["workflow"]))
-        workflow.wait_for_function("Object.keys(window.__workflowLabels).includes('流程 06')")
+        workflow.wait_for_function("Object.keys(window.__workflowLabels).includes('流程 05')")
         flat_legend = " ".join(workflow.locator("#legend").inner_text().split())
         labels = workflow.evaluate("() => Object.keys(window.__workflowLabels)")
-        report("五个新里程碑类型展示", all(
+        report("四个新里程碑类型展示", all(
             label + " " + kind in flat_legend and "待处理 · " + label in labels
-            for kind, label in WORKFLOW_TYPES), "图例与画布标注均识别五种类型")
+            for kind, label in WORKFLOW_TYPES), "图例与画布标注均识别四种类型")
         panels, output_rows = [], []
         inputs_are_text = True
-        for i in (1, 2, 6):
+        for i in (1, 2, 5):
             pos = workflow.evaluate("label => window.__workflowLabels[label]", "流程 %02d" % i)
             workflow.mouse.click(pos[0], pos[1] - 30)
             workflow.wait_for_function("!document.getElementById('panel').classList.contains('hidden')")

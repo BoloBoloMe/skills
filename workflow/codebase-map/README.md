@@ -14,8 +14,8 @@
 
 ```bash
 bash <skill 目录>/tools/build-zh.sh          # 默认 vis-2.9.1; 无 playwright 可设 CC_SMOKE_PYTHON="uv run --with websockets python"
-uv run python tools/stage.py frontend        # 前端产物 -> serve-root/
-uv run python tools/stage.py data <库>/.codebase-map/cc.json
+uv run python <skill 目录>/tools/stage.py frontend        # 前端产物 -> serve-root/
+uv run python <skill 目录>/tools/stage.py data <库>/.codebase-map/cc.json
 ```
 
 - `build-zh.sh` 执行克隆 -> `npm ci` -> 三通道词表替换 -> `npm run build` -> 无头浏览器渲染冒烟 (冒烟失败即构建失败; 产物逐字节幂等). `--check` 的 `未使用词条` 与 `未命中` 是升级探针.
@@ -37,7 +37,7 @@ podman run --rm --network=none -v <输出目录>:/out \
 
 ## 4. 升级与词表 (`i18n/`)
 
-升级时改 `tools/build-zh.sh` 的 `CC_TAG` 重跑, 用 `CC_ROOT=<cache>/src/visualization/app uv run python tools/scan-candidates.py ts|lit` 挖掘新文案补入 TAB 分隔三本词表 (`zh.txt` 模板, `zh-ts.txt` TS 字面量用 `⟦0⟧` 占位, `zh-lit.txt` HTML 绑定字面量; 术语单一译法). 升级首要关注 `patch-package` 的 `echarts-wordcloud` 补丁冲突; 不跑上游文本单测, 以渲染冒烟为准.
+升级时改 `tools/build-zh.sh` 的 `CC_TAG` 重跑, 用 `CC_ROOT=<cache>/src/visualization/app uv run python <skill 目录>/tools/scan-candidates.py ts|lit` 挖掘新文案补入 TAB 分隔三本词表 (`zh.txt` 模板, `zh-ts.txt` TS 字面量用 `⟦0⟧` 占位, `zh-lit.txt` HTML 绑定字面量; 术语单一译法). 升级首要关注 `patch-package` 的 `echarts-wordcloud` 补丁冲突; 不跑上游文本单测, 以渲染冒烟为准.
 
 ## 5. 实测已知坑
 

@@ -34,7 +34,7 @@ disable-model-invocation: true
 ```bash
 rg -n "[\x{ff0c}\x{3002}\x{ff1b}\x{ff1a}\x{ff01}\x{ff1f}\x{3001}\x{ff08}\x{ff09}\x{3010}\x{3011}\x{2014}]" <SKILL.md>
 rg -n "[A-Za-z][A-Za-z0-9_./:@|*\-]*" <SKILL.md>
-uv run python general/writing-for-llm/check_skill.py <SKILL.md>
+uv run python <writing-for-llm 目录>/check_skill.py <SKILL.md>
 ```
 
 首条扫描须 0 命中 (半角 ASCII 标点); 第二条人工审视残留英文均属白名单; 第三条退出 0.

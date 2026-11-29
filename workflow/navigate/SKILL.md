@@ -24,7 +24,7 @@ disable-model-invocation: true
 - `deliberate` (HITL): 调用 `deliberate` skill 盘问并固化决策 (默认决策类型).
 - `spec` (HITL): 调用 `to-spec` skill 同场盘问产品, 技术与归组验证方案并交付 `PRODUCT.md` 与 `TECHNICAL.md`.
 - `execution-plan` (AFK): 仅跨模块大变更或长时 AFK 任务使用, 调用 `to-execution` skill 交付 `EXECUTION.md` 与 `issues/`.
-- `implementation` (AFK): 实施代码与配置. 单切片直通车由单会话按权威输入与 `verification-contract` skill 端到端闭环留证; 多切片编排档调用 `drive-execution` skill 完成实施, 合并, 开发验证与评审收敛.
+- `implementation` (AFK): 实施代码与配置. 单切片直通车由单会话按权威输入与 `verification-contract` skill 端到端闭环, 将开发证据落盘 `<output_dir>/DEV-EVIDENCE.md` 并在 `close_summary` 记下评审 `<基准点>` 与目标提交; 多切片编排档调用 `drive-execution` skill 完成实施, 合并, 开发验证与评审收敛.
 - `verification` (AFK): 按 [独立验证与返工](reference/VERIFICATION.md) 派非作者独立会话执行 `verify-change` skill (单切片直通车可由同一非作者会话合并跑 `code-review` + `verify-change`).
 - `task` (AFK/HITL): 目的地要求的一次性操作 (如准备环境/数据, 采现状基线).
 - `acceptance` (HITL): 唯一固定终点前验收节点, 制图时即创建, 依赖全部通往目的地的必要工作.

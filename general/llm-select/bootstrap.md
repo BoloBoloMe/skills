@@ -10,7 +10,7 @@
 
 - 分数 = 相对基准模型的比率: 基准各维 = 1, 其余模型 >1 表示强于基准, <1 表示弱.
 - 六个人工评分维: coding/knowledge/longctx/multimodal/stability/speed; price 派生, 不存于表中.
-- null = N/A: 算画像总分时该维权重归零重归一化; vision 画像要求 multimodal 非 N/A, 否则该画像无总分 (选型表显示 `-`).
+- null = N/A: 算画像总分时该维权重归零重归一化; vision 画像要求 multimodal 非 N/A, 否则该画像无总分 (选型表显示 `U+2014` em-dash 占位).
 - multimodal 例外: 基准是纯文本模型时该维没有比率锚点, 改用绝对能力档 (1 = 可用, 1.5+ = 强).
 - speed 缺权威数据源时允许经验分, 但须在 evidence 标注依据弱.
 

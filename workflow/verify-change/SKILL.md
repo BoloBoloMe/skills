@@ -6,11 +6,13 @@ disable-model-invocation: true
 
 # 成品独立验证
 
-你是验证组织者与材料复核者: 不亲自操作成品或运行成品命令, 不替验证者补跑, 不修改产品代码/配置/测试, 不改判据, 不代我验收.
+严守边界: **不修改产品代码/配置/测试, 不提交, 不推送, 不开 PR, 不改判据, 不代我验收.**
+- **组织模式** (调用会话参与过实现/规划或负责分派多组并行): 你只作验证组织者与原件复核者, 派发未参与实现与修复的独立验证者实跑, 不亲自操作成品.
+- **非作者直跑模式** (当前会话本身就是未参与本次实现与修复的非作者独立会话, 如单切片直通车合并执行 `code-review` + `verify-change`): 可由本会话直接按 [SCENARIO-CHECK.md](reference/SCENARIO-CHECK.md) 与 [EVIDENCE.md](reference/EVIDENCE.md) 实跑取证并出具报告, 无需再套娃派子会话.
 
 ## 1. 核对权威输入与目标提交
 
-确认目标项目, 完整目标提交与产物根目录: 目标提交须存在, 当前工作区须与该提交一致且无未提交产品改动. 读取当前有效且已确认的权威输入 (默认 `PRODUCT.md` 与 `TECHNICAL.md` 的 `## 验证方案`, 也支持其他含明确判据与验证方式的已确认文档), 调用 `verification-contract` skill 核对验证方法与证据要求合规. 判据缺失, 验证方式不明或目标提交不符时, 报告具体缺口并停止.
+确认目标项目, 完整目标提交与产物根目录: 目标提交须存在, 当前工作区须与该提交一致且无未提交产品改动 (评审或验证证据仅写本轮隔离证据目录或产物根目录, 不改产品文件也不提交). 读取当前有效且已确认的权威输入 (默认 `PRODUCT.md` 与 `TECHNICAL.md` 的 `## 验证方案`, 也支持其他含明确判据与验证方式的已确认文档), 调用 `verification-contract` skill 核对验证方法与证据要求合规. 判据缺失, 验证方式不明或目标提交不符时, 报告具体缺口并停止.
 
 完成标准: 目标提交干净一致, 权威输入与必验条目可定位且方法合规; 或已报缺口并停止.
 
@@ -20,13 +22,13 @@ disable-model-invocation: true
 
 完成标准: 证据目录位置安全, 可执行组已排布, 缺条件项已单列为`未验证`.
 
-## 3. 派发非作者独立验证者
+## 3. 执行或派发非作者独立验证
 
-首轮与复验均须由未参与本次实现与修复的独立子会话操作 (复验见 [REVERIFY.md](REVERIFY.md)), 用可核对事实确认其未参与; 无可用非作者时报告受阻, 不回退自验. 会话工具默认调用 `use-herdr` skill 并按其 `launch.md` 启动, 选型调用 `llm-select` skill.
+首轮与复验均须由未参与本次实现与修复的非作者操作 (复验见 [REVERIFY.md](REVERIFY.md)), 用可核对事实确认未参与; 无可用非作者时报告受阻, 不回退作者自验.
+- **组织模式派工**: 会话工具默认调用 `use-herdr` skill 并按其 `launch.md` 启动, 选型调用 `llm-select` skill; 派工单只给目标提交, 权威输入路径, 证据目录, [SCENARIO-CHECK.md](reference/SCENARIO-CHECK.md) 与 [EVIDENCE.md](reference/EVIDENCE.md), 不给实现对话, 作者设计理由或自证结论.
+- **实跑要求** (组织派工与直跑通用): 调用 `verification-contract` skill 从产品对外入口实跑并留存原件; 涉性能结论点名调用 `benchmark-checklist` skill, 涉深层安全事实点名调用 `blast-radius` skill.
 
-派工单只给: 目标提交, 权威输入路径, 证据目录, [SCENARIO-CHECK.md](reference/SCENARIO-CHECK.md) 与 [EVIDENCE.md](reference/EVIDENCE.md); 不给实现对话, 作者设计理由或自证结论. 要求验证者调用 `verification-contract` skill 从产品对外入口实跑并留存原件; 涉性能结论点名调用 `benchmark-checklist` skill, 涉深层安全事实点名调用 `blast-radius` skill.
-
-完成标准: 每个可执行组都有非作者承接者, 派工材料隔离且未参与事实可复核.
+完成标准: 每个可执行组均由非作者按隔离要求实跑并留存原件.
 
 ## 4. 复核原件与出具报告
 

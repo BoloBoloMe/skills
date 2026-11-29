@@ -12,13 +12,13 @@ import re
 import sys
 
 EXPECTED_SECTIONS = ["背景", "目标", "非目标", "业务规则", "验收标准", "决策引用"]
-FENCE_RE = re.compile(r"^```[^\n]*\n.*?^```", re.S | re.M)
+FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
-ITEM_RE = re.compile(r"^-\s+(目标|非目标|规则)(\d+)\s*:\s*(.*)$")
 AC_RE = re.compile(r"^- 验收([1-9]\d*) \[([^|\]]+)\|\s*(正常|失败|边界)\s*\]:\s*(.+)$")
 REF_RE = re.compile(r"^(目标|规则)([1-9]\d*)$")
-WHEN_RE = re.compile(r"(?:^|[\s,;:])当")
-THEN_RE = re.compile(r"(?:[\s,;:])则")
+WHEN_RE = re.compile(r"(?:^|[\s,;:])当(?!前|日|然|中)\s*\S")
+THEN_RE = re.compile(r"(?:[\s,;:])则\s*[^\s.,;:!?]")
+AUDIT_END_RE = re.compile(r"\(审计\)\s*\.?$")
 
 
 def fail_input(detail: str) -> None:
@@ -26,21 +26,56 @@ def fail_input(detail: str) -> None:
     sys.exit(2)
 
 
+def strip_fences(markdown: str) -> list[str]:
+    out: list[str] = []
+    fence_char, fence_len = "", 0
+    for line in markdown.splitlines():
+        if not fence_char:
+            m = FENCE_OPEN_RE.match(line)
+            if m and (m.group(1)[0] == "~" or "`" not in line[m.end() :]):
+                fence_char, fence_len = m.group(1)[0], len(m.group(1))
+                out.append("")
+                continue
+            out.append(line)
+        else:
+            s = line.lstrip(" ")
+            if (
+                len(line) - len(s) <= 3
+                and s.startswith(fence_char * fence_len)
+                and set(s.rstrip()) == {fence_char}
+            ):
+                fence_char, fence_len = "", 0
+            out.append("")
+    return out
+
+
 def parse_numbered(
-    lines: list[tuple[int, str]], prefix: str, required: bool, violations: list[str]
+    lines: list[tuple[int, str]],
+    section_name: str,
+    prefix: str,
+    required: bool,
+    violations: list[str],
 ) -> tuple[set[int], set[int]]:
+    non_empty = [(ln, raw.strip()) for ln, raw in lines if raw.strip()]
+    if not non_empty:
+        hint = f"至少需要 1 条 `- {prefix}1: <内容>`" if required else "无条目时须显式写 `无`"
+        violations.append(f"[空节] `## {section_name}` 不得留空 ({hint})")
+        return set(), set()
+
+    if not required and len(non_empty) == 1 and non_empty[0][1] == "无":
+        return set(), set()
+
+    item_re = re.compile(rf"^- {prefix}(\d+):\s*(.*)$")
     nums: list[tuple[int, int]] = []
     audit: set[int] = set()
-    for lineno, raw in lines:
-        s = raw.strip()
-        if not s or s == "无":
+    for lineno, s in non_empty:
+        m = item_re.match(s)
+        if not m:
+            violations.append(
+                f"[条目格式] 行 {lineno}: `## {section_name}` 内须严格匹配 `- {prefix}N: <非空正文>`"
+            )
             continue
-        m = ITEM_RE.match(s)
-        if not m or m.group(1) != prefix:
-            if s.startswith(f"- {prefix}"):
-                violations.append(f"[编号格式] 行 {lineno}: 应为 `- {prefix}N: <内容>`")
-            continue
-        num_str, body = m.group(2), m.group(3).strip()
+        num_str, body = m.group(1), m.group(2).strip()
         if num_str.startswith("0"):
             violations.append(f"[前导零] 行 {lineno}: `{prefix}{num_str}` 不得含前导零")
             continue
@@ -49,11 +84,11 @@ def parse_numbered(
             continue
         n = int(num_str)
         nums.append((lineno, n))
-        if prefix == "规则" and "(审计)" in body:
+        if prefix == "规则" and AUDIT_END_RE.search(body):
             audit.add(n)
 
     if required and not nums:
-        violations.append(f"[缺失条目] `## {prefix}` 至少需要 1 条 `- {prefix}1: ...`")
+        violations.append(f"[缺失条目] `## {section_name}` 至少需要 1 条 `- {prefix}1: <内容>`")
 
     expected = 1
     seen: set[int] = set()
@@ -70,14 +105,12 @@ def parse_numbered(
 
 
 def check_product(markdown: str) -> tuple[list[str], int]:
-    stripped = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), markdown)
-    raw_lines = stripped.splitlines()
-
-    headings: list[tuple[int, str]] = []
-    for idx, line in enumerate(raw_lines, start=1):
-        m = HEADING_RE.match(line)
-        if m:
-            headings.append((idx, m.group(1)))
+    raw_lines = strip_fences(markdown)
+    headings = [
+        (idx, m.group(1))
+        for idx, line in enumerate(raw_lines, start=1)
+        if (m := HEADING_RE.match(line))
+    ]
 
     violations: list[str] = []
     names = [name for _, name in headings]
@@ -94,10 +127,14 @@ def check_product(markdown: str) -> tuple[list[str], int]:
             (ln, raw_lines[ln - 1]) for ln in range(start_line + 1, end_line + 1)
         ]
 
-    goals, _ = parse_numbered(sections["目标"], "目标", required=True, violations=violations)
-    parse_numbered(sections["非目标"], "非目标", required=False, violations=violations)
+    for non_empty_sec in ("背景", "决策引用"):
+        if not any(raw.strip() for _, raw in sections[non_empty_sec]):
+            violations.append(f"[空节] `## {non_empty_sec}` 不得留空")
+
+    goals, _ = parse_numbered(sections["目标"], "目标", "目标", required=True, violations=violations)
+    parse_numbered(sections["非目标"], "非目标", "非目标", required=False, violations=violations)
     rules, audit_rules = parse_numbered(
-        sections["业务规则"], "规则", required=False, violations=violations
+        sections["业务规则"], "业务规则", "规则", required=False, violations=violations
     )
 
     covered_goals: set[int] = set()
@@ -120,7 +157,9 @@ def check_product(markdown: str) -> tuple[list[str], int]:
 
         m_when = WHEN_RE.search(body)
         if not m_when or not THEN_RE.search(body[m_when.end() :]):
-            violations.append(f"[刺激结果] 行 {lineno}: `验收{n}` 正文须依次包含 `当...` 与 `则...`")
+            violations.append(
+                f"[刺激结果] 行 {lineno}: `验收{n}` 正文须依次包含 `当...` (非当前/当日/当然/当中) 与有实词的 `则...`"
+            )
 
         tokens = [t.strip() for t in refs_raw.split(",")]
         if not tokens or any(not t for t in tokens):
