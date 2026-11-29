@@ -12,7 +12,7 @@
 
 ## 目录
 
-调用关系口径: 调用图只画执行调用; 引用, 分工声明与重新派活不算调用边. 维护本仓库时, 调用关系变化须人工核对 README 技能表与各 skill 正文中的执行调用语句, 并经非作者复核.
+维护本仓库时, 须核对下方技能表与各 skill 实际说明及正文中的调用语句保持一致.
 
 ### 通用技能
 
@@ -38,7 +38,7 @@
 | Skill | 所在环节 | 说明 |
 | --- | --- | --- |
 | [`software-engineering-consensus`](workflow/software-engineering-consensus/SKILL.md) | 全流程工程约束 | 共享工程概念, 交付与验证边界, 以及本仓库工作流术语. |
-| [`navigate`](workflow/navigate/SKILL.md) | 全流程领航 | 用 Roadmap 和分类 Milestone 组织探索, 规格确认, 验证方案确认, 实施, 独立验证与终点验收, 每步明确输入和产物目录. |
+| [`navigate`](workflow/navigate/SKILL.md) | 全流程领航 | 用 Roadmap 和分类 Milestone 组织探索, 规格确认, 实施, 独立验证与终点验收, 按规模走单切片直通或编排航线. |
 | [`use-worktree`](workflow/use-worktree/SKILL.md) | 准备工作环境 | 识别, 创建, 删除和迁移 Git worktree, 并执行安全检查. |
 | [`use-sandbox-worktree`](workflow/use-sandbox-worktree/SKILL.md) | 准备工作环境 | 管理 host worktree 与 sandbox 容器绑定对的生命周期. |
 | [`domain-awareness`](workflow/domain-awareness/SKILL.md) | 领域信息准备 | 只读发现当前仓库的领域语言, 边界和相关 ADR. |
@@ -47,21 +47,19 @@
 | [`domain-modeling`](workflow/domain-modeling/SKILL.md) | 领域模型维护 | 维护领域语言和 ADR, 持续澄清模糊的领域概念. |
 | [`decision-ledger`](workflow/decision-ledger/SKILL.md) | 决策记录 | 记录和维护 DECISIONS.md 中已确认的决策与事实. |
 | [`codebase-design`](workflow/codebase-design/SKILL.md) | 方案设计 | 用模块, 接口和接缝原则指导代码库设计与可测试性. |
-| [`to-spec`](workflow/to-spec/SKILL.md) | 规格盘问与交付 | 在规格流程内盘问, 用户明确结束后成文, 产品验收草稿机械转正, 技术稿机械复制, 检查通过后交付两份权威规格. |
-| [`verify-change`](workflow/verify-change/SKILL.md) | 验证方案设计/执行 | 依据已确认的权威输入按验证方法盘问, 用户明确结束后成文并独立检查; 成品实施后按方案独立验证并整理证据. |
+| [`to-spec`](workflow/to-spec/SKILL.md) | 规格盘问与交付 | 同场盘问产品, 技术与归组验证方案, 直接落盘 PRODUCT.md 与 TECHNICAL.md, 经纯标准库机检与单次独立审查后交付. |
+| [`verify-change`](workflow/verify-change/SKILL.md) | 成品独立验证 | 成品实施后, 依据已确认权威输入组织非作者独立实跑验证并整理可复查证据. |
 | [`lazy-dev`](workflow/lazy-dev/SKILL.md) | 设计与实施方法 | 用决策阶梯和实现阶梯收敛到最小且无未来负担的方案, 可用于设计和实施. |
-| [`to-execution`](workflow/to-execution/SKILL.md) | 拆分执行切片 | 由子代理起草 Execution Spec 和可执行 issues, 主会话检查达标后固化. |
+| [`to-execution`](workflow/to-execution/SKILL.md) | 多切片执行拆分 | 跨模块大变更或长时任务时, 直接生成 EXECUTION.md 与极简垂直切片 issues 并跑覆盖/无环机检. |
 | [`verification-contract`](workflow/verification-contract/SKILL.md) | 实施验证契约 | 按改动类型说明如何验证, 什么结果算通过, 以及要留下哪些可复查证据. |
-| [`drive-execution`](workflow/drive-execution/SKILL.md) | 实施切片 | 分派实施, 合并, 开发验证与评审返工, 不组织成品独立验证或正式验收. |
-| [`code-review`](workflow/code-review/SKILL.md) | 实施后评审 | 按规范, spec 与按门槛纳入的旧行为影响分别评审代码变更. |
+| [`drive-execution`](workflow/drive-execution/SKILL.md) | 多切片编排实施 | 总指挥调度多切片实施, 合并, 全量验证与代码评审返工, 不组织成品独立验证或正式验收. |
+| [`code-review`](workflow/code-review/SKILL.md) | 实施后评审 | 派独立审核者同场核查规格实现, 编码规范与测试代码红线, 按门槛加跑旧行为影响审核. |
 | [`blast-radius`](workflow/blast-radius/SKILL.md) | 影响面风险核查 | 调查变更在 diff 之外的影响, 用真实代码证明关键安全事实并交接风险. |
 | [`follow-the-money`](workflow/follow-the-money/SKILL.md) | 资损风险核查 | 沿价值流审查变更, 检查授权, 数量和执行造成的资损风险. |
 | [`benchmark-checklist`](workflow/benchmark-checklist/SKILL.md) | 性能测量 | 报告或采信性能数字前的测量核查, 覆盖公平调优, 重复与统计, 错误计数, 收益上限, 结论边界与 PR 主数字. |
-| [`fix-bugs`](workflow/fix-bugs/SKILL.md) | 问题修复回路 | 修 bug 的详细手法: 复现, 定根因, 出修复方案, 修复复验, 复核没改坏. |
+| [`fix-bugs`](workflow/fix-bugs/SKILL.md) | 问题修复回路 | 分档修 bug: 复现变红, 定根因, 定方案守红线, 修复复验与影响面核查 (疑难手法按需加载). |
 | [`explain-diff`](workflow/explain-diff/SKILL.md) | 交付讲解 | 生成包含背景, 主旨, 证据, 合并风险和测验的交互式 diff 讲解页. |
 | [`improve-codebase-architecture`](workflow/improve-codebase-architecture/SKILL.md) | 架构改进探索 | 发现架构摩擦, 并提出把浅模块深化的重构机会. |
 | [`codebase-map`](workflow/codebase-map/SKILL.md) | 按需代码库可视化 | 代码库结构与依赖可视化: 分析+常驻服务 (build/serve/stop 三子命令), 只由用户手动调用. |
 
-规格和验证方案分阶段确认. `to-spec` 的盘问在规格流程内完成, 不要求用户逐版审阅预写规格或成文 Gherkin; `deliberate` 仍可独立调用. 已有足够且已确认的权威输入后, 才调用 `verify-change` 的设计验证方案. 用户明确结束方案盘问即确认方案内容, 无需再通读并采纳整份成文方案.
-
-执行验证和复验前核实当前方案内容及引用来源仍适用. 如需更新, 只补问新增或改变的验证决定, 有依据的转述错误直接修正并独立复查. 内容修订递增方案版本并保留确认依据, 新一轮绑定目标提交及实际方案修订号. 规格确认, 方案确认, 代理检查与独立验证报告都不是验收; 正式验收由用户依据已确认判据和验证证据逐项决定.
+主工作流按规模走双轨: `to-spec` 同场盘问产品行为, 技术接口与归组验证方案, 直接产出 `PRODUCT.md` (中文结构化验收标准) 与 `TECHNICAL.md` (含 `## 验证方案`), 经机检与单次独立审查交付. 单会话可完成的变更走**单切片直通车** (单会话按契约端到端闭环 -> 非作者独立会话合并执行 `code-review` 与 `verify-change` 实跑取证 -> 用户最终验收); 跨模块大变更或长时任务走**多切片编排档** (`to-execution` -> `drive-execution` -> `verify-change` -> 用户最终验收). 任何规格确认, 代理评审或独立验证报告都不替代用户本人依据已确认标准与实跑证据所作的最终验收.

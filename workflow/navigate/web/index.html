@@ -208,13 +208,6 @@ body {
   </div>
   <div class="lg">
     <svg width="22" height="22" viewBox="0 0 22 22">
-      <circle cx="11" cy="11" r="4" fill="#a1c98a"/>
-      <circle cx="11" cy="11" r="8" fill="none" stroke="#a1c98a" stroke-width="1.1"/>
-    </svg>
-    <span>验证方案 <small>verification-plan</small></span>
-  </div>
-  <div class="lg">
-    <svg width="22" height="22" viewBox="0 0 22 22">
       <circle cx="11" cy="11" r="4" fill="#c7a5e8"/>
       <circle cx="11" cy="11" r="8" fill="none" stroke="#c7a5e8" stroke-width="1.1"/>
     </svg>
@@ -304,7 +297,6 @@ var TYPE_META = {
   demo:       { label: '演示', color: '#e8955c' },
   poc:        { label: '实验', color: '#63c9a3' },
   'spec': { label: '规格', color: '#87ade8' },
-  'verification-plan': { label: '验证方案', color: '#a1c98a' },
   'execution-plan': { label: '执行拆分', color: '#c7a5e8' },
   'implementation': { label: '实施', color: '#dbad72' },
   'verification': { label: '独立验证', color: '#75d2c3' },
@@ -1274,7 +1266,6 @@ var PLANET_PALETTES = {
   demo:       ['#3a2a26', '#54382e', '#6e4634', '#8a5438', '#2a1e1c', '#462e28'],   // 熔岩岩石
   poc:        ['#2e5a4a', '#3f7a60', '#579878', '#74b490', '#20443a', '#3a6e56'],   // 苔绿岩
   spec:       ['#637faa', '#7899cc', '#9bb8de', '#4b648f', '#c0d0ec', '#5874a0'],
-  'verification-plan': ['#69834f', '#89a66a', '#b8d299', '#536d3e', '#cfdfb4', '#7c995c'],
   'execution-plan': ['#9775b8', '#b595d0', '#d5bce8', '#755491', '#e8d5f2', '#a181c1'],
   implementation: ['#a47948', '#bf915a', '#dbad72', '#805b35', '#e8c99c', '#b18a58'],
   verification: ['#438f86', '#61b5a7', '#91d3c4', '#326e69', '#b8e4d9', '#529e95'],
@@ -1292,7 +1283,6 @@ var PLANET_FEATURES = {
   demo:        { base: 'cracks',  extras: ['craters', 'storms'] },
   poc:         { base: 'craters', extras: ['storms', 'cap'] },
   spec:        { base: 'cap', extras: ['cracks', 'storms'] },
-  'verification-plan': { base: 'storms', extras: ['cap', 'craters'] },
   'execution-plan': { base: 'cracks', extras: ['storms', 'cap'] },
   implementation: { base: 'craters', extras: ['cracks', 'cap'] },
   verification: { base: 'cap', extras: ['storms', 'craters'] },

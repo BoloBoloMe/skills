@@ -202,7 +202,7 @@ def test_prototype_type_rejected(tmp_path):
     before = f.read_bytes()
     obj, code, _ = run_cli("save", f, "milestones.milestone-01.type", "prototype")
     assert code == 1 and obj["success"] is False
-    assert ("合法值: research, deliberate, demo, poc, spec, verification-plan, "
+    assert ("合法值: research, deliberate, demo, poc, spec, "
             "execution-plan, implementation, verification, task, acceptance") in obj["error"]
     legal_part = obj["error"].split("合法值: ")[1]
     assert "prototype" not in legal_part
@@ -219,10 +219,10 @@ def test_poc_type_accepted(tmp_path):
 
 
 @pytest.mark.parametrize("kind", [
-    "spec", "verification-plan", "execution-plan", "implementation", "verification",
+    "spec", "execution-plan", "implementation", "verification",
 ])
 def test_workflow_types_roundtrip(tmp_path, kind):
-    """五个专门类型均可通过 CLI 创建, 并保存显式输入与共享产物目录."""
+    """四个专门类型均可通过 CLI 创建, 并保存显式输入与共享产物目录."""
     f = tmp_path / "ROADMAP.json"
     write_doc(f, legal_doc())
     inputs = [{"content": "产品判据", "source": "docs/changes/test/PRODUCT.md#验收标准"}]

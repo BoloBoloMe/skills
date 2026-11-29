@@ -6,13 +6,11 @@
 
 数据随整个 skill 由仓库同步到 `~/.agents/skills/llm-select/`, 沙箱通过已有 skills 只读挂载读取同一份副本, 无需另建评分数据挂载. 修改回到仓库进行, 不在同步后的真实 agent skill 目录维护. 建表时先取得候选模型的目录信息 (成本与 thinking 档), 才能判断价格和适用任务.
 
-评分卡原样迁自设备数据 (2026-11-18); 2026-11-24 全表按 Artificial Analysis Intelligence Index v5.0.1 重锚, 基准仍为 `cli/glm-5.3-flash`, 六维依据统一取自 AA 模型页 (Max 档; coding 用 Terminal-Bench 4.0, 长上下文用 AA-LCR, 速度用每任务时间). gpt-6.2-astra/gpt-6.2-sol 已按 AA 数据评分; glm-5.4 无公开基准数据, 保持未评分.
-
 ## 评分语义
 
 - 分数 = 相对基准模型的比率: 基准各维 = 1, 其余模型 >1 表示强于基准, <1 表示弱.
 - 六个人工评分维: coding/knowledge/longctx/multimodal/stability/speed; price 派生, 不存于表中.
-- null = N/A: 算画像总分时该维权重归零重归一化; vision 画像要求 multimodal 非 N/A, 否则该画像无总分 (选型表显示 —).
+- null = N/A: 算画像总分时该维权重归零重归一化; vision 画像要求 multimodal 非 N/A, 否则该画像无总分 (选型表显示 `-`).
 - multimodal 例外: 基准是纯文本模型时该维没有比率锚点, 改用绝对能力档 (1 = 可用, 1.5+ = 强).
 - speed 缺权威数据源时允许经验分, 但须在 evidence 标注依据弱.
 
@@ -25,7 +23,7 @@
 
 目录可在顶层 `sources`/`pricingNote` 保留来源和计费边界, 条目可用 `updatedAt` 记录核对日期. 这些说明不参与算分; 声明的档位仍须由当前平台核实是否可用.
 
-基准模型必须存在于目录且单位成本有效 (cost 有 input/output 且不全为零), 否则 score.py 报 `bad-baseline` 且修表治不了 — 先修目录.
+基准模型必须存在于目录且单位成本有效 (cost 有 input/output 且不全为零), 否则 score.py 报 `bad-baseline` 且修表治不了: 先修目录.
 
 ## note 的写法
 

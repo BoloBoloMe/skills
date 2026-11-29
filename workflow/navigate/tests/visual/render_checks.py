@@ -30,7 +30,7 @@ BROWSE = ROOT / "general" / "access-web" / "browse"
 
 VIEW = {"width": 1440, "height": 900}
 WORKFLOW_TYPES = [
-    ("spec", "规格"), ("verification-plan", "验证方案"),
+    ("spec", "规格"),
     ("execution-plan", "执行拆分"), ("implementation", "实施"),
     ("verification", "独立验证"),
 ]

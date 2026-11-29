@@ -33,7 +33,7 @@ TOP_LEVEL_FIELDS = [
 
 STATUS_VALUES = ["待处理", "进行中", "已关闭"]
 TYPE_VALUES = [
-    "research", "deliberate", "demo", "poc", "spec", "verification-plan",
+    "research", "deliberate", "demo", "poc", "spec",
     "execution-plan", "implementation", "verification", "task", "acceptance",
 ]
 

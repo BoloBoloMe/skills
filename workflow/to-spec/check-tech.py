@@ -1,14 +1,13 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""TECHNICAL.md 节名机检脚本.
+"""TECHNICAL.md 节名机检脚本 (纯标准库).
 
-用法: uv run check-tech.py <TECHNICAL.md 路径>
+用法: uv run python check-tech.py <TECHNICAL.md 路径>
 
-校验四项, 规则与同目录 SKILL.md 的 TECHNICAL.md 模板对齐:
-1. 节名封闭集: `## ` 标题只允许模板固定节名, 逐字一致; "(条件保留)" 是模板
-   标注, 落盘标题不得携带; 不重复出现同一节.
-2. 必备节齐全: 模块划分/模块接口/接缝与依赖/决策引用 必须全部出现;
+校验四项, 规则与同目录 TEMPLATES.md 的 TECHNICAL.md 模板对齐:
+1. 节名封闭集: `## ` 标题只允许模板固定节名, 逐字一致; `(条件保留)` 落盘时须去掉; 不重复出现同一节.
+2. 必备节齐全: 模块划分/模块接口/接缝与依赖/验证方案/决策引用 必须全部出现;
    条件节 (安全策略/非功能要求/关键流程) 不满足保留条件时整节省略.
 3. 节序合法: 全部 `## ` 节的先后顺序必须是模板序的子序列.
 """
@@ -26,11 +25,14 @@ SECTIONS: tuple[tuple[str, bool], ...] = (
     ("安全策略", False),
     ("非功能要求", False),
     ("关键流程", False),
+    ("验证方案", True),
     ("决策引用", True),
 )
 
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$", re.M)
 FENCE_RE = re.compile(r"^```[^\n]*\n.*?^```", re.S | re.M)
+
+
 def fail_input(detail: str) -> None:
     print(f"[输入] {detail}", file=sys.stderr)
     sys.exit(2)
@@ -38,7 +40,7 @@ def fail_input(detail: str) -> None:
 
 def main() -> int:
     if len(sys.argv) != 2:
-        fail_input("用法: uv run check-tech.py <TECHNICAL.md 路径>")
+        fail_input("用法: uv run python check-tech.py <TECHNICAL.md 路径>")
     try:
         with open(sys.argv[1], encoding="utf-8") as f:
             markdown = f.read()
@@ -50,7 +52,6 @@ def main() -> int:
     required = [name for name, req in SECTIONS if req]
     order = {name: i for i, name in enumerate(names)}
 
-    # 代码块替换为等价空行, 防止块内 `## ` 被当成标题且保持行号对齐
     stripped = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), markdown)
 
     violations: list[str] = []

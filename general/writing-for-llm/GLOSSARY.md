@@ -1,6 +1,6 @@
 # 为 LLM 写文档
 
-writing-for-llm 的写作上下文: 一切由 LLM 消费的文档 — skill, `AGENTS.md`/`CLAUDE.md`, 由 *指针* 抵达的文档. 术语统一, 让每个词稳定指向同一对象.
+writing-for-llm 的写作上下文: 一切由 LLM 消费的文档: skill, `AGENTS.md`/`CLAUDE.md`, 由 *指针* 抵达的文档. 术语统一, 让每个词稳定指向同一对象.
 
 ## 语言
 

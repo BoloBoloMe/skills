@@ -1,38 +1,14 @@
 # pi 会话收发信
 
-pi 中启用收信或准备本会话投信身份时读本文件. 公共投信与授权规则以 [SKILL.md](../SKILL.md) 为准.
+pi 中启用收信或准备本会话投信身份时读本文件; 公共规则见 [SKILL.md](../SKILL.md).
 
 ## 收信与地址
 
-1. **核对本会话收信**: 新建/恢复/重载 pi 会话时自动启动取信, 不依赖旧监听记录. 委派/请求/交付前调用 `mailbox_listen(action="status")` 核对; 未运行时自行用 `mailbox_listen(action="start")` 重试. 不让我的手动操作或 bash 阻塞长轮询代替守护. 完成标准: 工具成功且 `running=true`, `mailboxSessionId` 等于当前 `piSessionId`; 不相等或失败就报告, 不将共用地址交作本会话地址.
-2. **交出收信地址**: 对端 `send --to` 用成功返回的 `mailboxSessionId`, 它就是 pi 会话 id. 不从 Herdr 名称, 窗格或目录推算. 宿主/容器一律每个 pi 会话独立注册, 不共用容器地址. 完成标准: 对端拿到明确地址, 定向协作的各收件人地址独立.
+1. **核对守护**: 新建/恢复/重载 pi 自动启取信守护; 委派/请求/交付前调 `mailbox_listen(action="status")` 核对 (`running=true` 且 `mailboxSessionId == piSessionId`), 未跑则 `mailbox_listen(action="start")` 重试, 禁用 bash 长轮询替代.
+2. **交出独立地址**: 宿主与容器内每个 pi 会话均独立注册自身 `mailboxSessionId`, 对端 `send --to` 只用此 id (不从 Herdr 名/窗格/目录推算). 无他事时结束回复由来信唤醒; pi 忙时来信排队, 处理完由守护自动续取. 同一 pi id 开多窗口可能竞争取信, 仅不同 id 相互隔离.
 
-守护收到信会唤醒空闲会话; pi 忙时排队, 本轮结束后再取下一封, 因而不保证即时反馈. 无其他工作可做时结束当前回复, 由来信唤醒, 不占着前台等待. 处理完守护转交的信, 由守护续取, 不再另起取信 CLI.
+## CLI 投信身份与容器注册
 
-`status` 查询当前窗口的取信运行态, `stop` 手动停止本窗口取信并清除监听记录, 不是永久禁用开关. `/new` 停旧会话取信并自动启动新 id 的取信; `/quit` 或切换/关闭会话停止本窗口对应的取信进程, 不注销信箱. 下次启动/恢复/重载会再次自动取信, 恢复旧会话沿用原 id. 启动失败会告警, 不冒充正在收信, 不阻断 pi 会话正常使用.
-
-**同一 pi 会话多窗口**: 每个窗口都会启动自己的取信进程, 关闭其中一个只停止它自己的进程. 不做单窗口限制或自动接管. 同 id 的窗口仍共用收件地址和本地状态文件, 可能竞争取信或覆盖状态记录, 不保证各窗口都看到同一封信. 只有不同 id 的信箱/状态文件相互隔离.
-
-## CLI 投信身份
-
-宿主/容器统一操作:
-
-1. 仅投信时用工具的 `status` 取得 `piSessionId`, 需收信则先完成上面的开启步骤.
-2. 执行 `uv run python <脚本> ensure-session <piSessionId>`, 从 JSON 应答取 `config` 路径. 命令幂等, 不轮换活跃会话密钥或丢待取信.
-3. 执行 `presence`/`send` 时为该命令设置 `MAILBOX_CONFIG` 指向此路径. 显式配置优先于容器接线环境变量; 配置缺失/损坏时拒绝操作, 不退回共用身份. 不手算路径或复制密钥.
-
-完成标准: CLI 使用的配置属于本 pi 会话, 而非机器级 `<hostname>-host` 或容器接线 session.
-
-开启守护只给其子进程设置环境, 不会让另一次 bash 的裸 `send` 自动改用本 pi 会话身份. `/mail-send` 自动选择本会话凭据, 准备失败就拒绝投信; `/mail` 查看总览, `/mail-listen` 管理守护.
-
-## 容器注册与升级
-
-birth 注入的 `SWT_MAILBOX_URL`/`SWT_SESSION_*` 是接线凭据, 不是 pi 收件地址. `ensure-session` 用它向宿主的 `/mailbox/sessions/ensure` 认证注册本 pi id, 凭据存本会话独立的 0600 配置. 不向容器下发 admin token. 服务核对注册归属, 不允许抢占其他身份的已有 id, 不复活已吊销的 pi 信箱. terminate 注销容器接线身份时一并注销其 pi 信箱.
-
-需同版 mailbox 脚本/服务与 pi 扩展. 旧服务缺注册接口时明确失败, 不回退共用信箱. 已有容器可继续用原接线凭据注册, 不需因此重建容器; 旧共用地址里的信不自动转投到某个 pi. 升级需按维护授权同步/重启服务和重载扩展, 服务重启会丢内存中的信, 不擅自操作.
-
-仅更新脚本的收信显示时, 不需重启 serve 或重开 pi 会话. 已运行的取信进程仍用旧代码, 下次启动取信进程才用新版; 要立即生效, 同步后在对应会话依次执行 `/mail-listen stop` 与 `/mail-listen start`. 已注入会话的旧信不回改.
-
-独立信箱避免误收/抢信, 不构成同账户进程之间的安全隔离: 同一容器账户仍能读取自己的接线凭据和会话配置.
-
-工具缺席, 凭据准备失败或接口不兼容时, 读 [配置与排障](mailbox.md). Herdr 协作的地址交换和推送优先纪律由 `use-herdr` skill 的 `PI.md` 维护.
+1. 调工具 `status` 取 `piSessionId`, 运行 `uv run python <脚本> ensure-session <piSessionId>` (幂等, 返回 JSON 中 `config` 路径).
+2. 跑 `presence`/`send` 时设置 `MAILBOX_CONFIG=<该路径>` (优先于容器环境变量, 缺失/损坏即拒跑不退回共用身份). pi 内置 `/mail-send` 自动选本会话凭据, `/mail` 看总览, `/mail-listen` 管守护.
+3. **容器注册**: birth 注入的 `SWT_MAILBOX_URL`/`SWT_SESSION_*` 仅作接线凭据, `ensure-session` 用它向宿主 `/mailbox/sessions/ensure` 注册独立 pi id (0600 凭据, terminate 级联注销). 脚本/serve/扩展须版本一致; 仅改显示逻辑时 `/mail-listen stop` + `start` 即生效. 排障见 [mailbox.md](mailbox.md), Herdr 协作见 `use-herdr` skill 的 `PI.md`.
