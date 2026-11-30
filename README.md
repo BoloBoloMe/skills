@@ -2,18 +2,6 @@
 
 本仓库沉淀可复用的 AI coding agent skills.
 
-## Pi 配置
-
-`pi/models.json` 的密钥只引用环境变量: CLIProxyAPI 用 `CLIPROXYAPI_KEY`, ai-work 用 `CHANG_ZHI_AI_WORK`. 启动前设置, 不将明文写回配置; 安全设置方法与容器注入区别见 [pi/README.md](pi/README.md).
-
-## 模型评分与价格
-
-评分卡维护在 [`general/llm-select/llm-scores.json`](general/llm-select/llm-scores.json), 价格与 thinking 档维护在 [`general/llm-select/model-catalog.json`](general/llm-select/model-catalog.json). 数据随 skill 同步, 不再默认读取设备上的 `~/.agents/llm-select/`. 运行 `uv run python general/llm-select/score.py` 查看现有评分; 新候选用 `--scope` 传完整名称, 尚未调研的模型保持未评分. 数据口径与维护规则见 [bootstrap.md](general/llm-select/bootstrap.md).
-
-## 目录
-
-维护本仓库时, 须核对下方技能表与各 skill 实际说明及正文中的调用语句保持一致.
-
 ### 通用技能
 
 | Skill | 说明 |
