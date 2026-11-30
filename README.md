@@ -1,6 +1,6 @@
 # Skills
 
-本仓库沉淀可复用的 AI coding agent skills.
+本仓库沉淀可复用的 skills.
 
 ### 通用技能
 
@@ -43,6 +43,7 @@
 | [`drive-execution`](workflow/drive-execution/SKILL.md) | 多切片编排实施 | 总指挥调度多切片实施, 合并, 全量验证与代码评审返工, 不组织成品独立验证或正式验收. |
 | [`code-review`](workflow/code-review/SKILL.md) | 实施后评审 | 派独立审核者同场核查规格实现, 编码规范与测试代码红线, 按门槛加跑旧行为影响审核. |
 | [`delete-comment`](workflow/delete-comment/SKILL.md) | 代码维护 | 清理代码注释; 手动调用. |
+| [`delete-docs`](workflow/delete-docs/SKILL.md) | 文档维护 | 清理过程文档并蒸馏长期资产. |
 | [`blast-radius`](workflow/blast-radius/SKILL.md) | 影响面风险核查 | 调查变更在 diff 之外的影响, 用真实代码证明关键安全事实并交接风险. |
 | [`follow-the-money`](workflow/follow-the-money/SKILL.md) | 资损风险核查 | 沿价值流审查变更, 检查授权, 数量和执行造成的资损风险. |
 | [`benchmark-checklist`](workflow/benchmark-checklist/SKILL.md) | 性能测量 | 报告或采信性能数字前的测量核查, 覆盖公平调优, 重复与统计, 错误计数, 收益上限, 结论边界与 PR 主数字. |
@@ -50,5 +51,3 @@
 | [`explain-diff`](workflow/explain-diff/SKILL.md) | 交付讲解 | 生成包含背景, 主旨, 证据, 合并风险和测验的交互式 diff 讲解页. |
 | [`improve-codebase-architecture`](workflow/improve-codebase-architecture/SKILL.md) | 架构改进探索 | 发现架构摩擦, 并提出把浅模块深化的重构机会. |
 | [`codebase-map`](workflow/codebase-map/SKILL.md) | 按需代码库可视化 | 代码库结构与依赖可视化: 分析+常驻服务 (build/serve/stop 三子命令), 只由用户手动调用. |
-
-主工作流按规模走双轨: `to-spec` 同场盘问产品行为, 技术接口与归组验证方案, 直接产出 `PRODUCT.md` (中文结构化验收标准) 与 `TECHNICAL.md` (含 `## 验证方案`), 经机检与单次独立审查交付. 单会话可完成的变更走**单切片直通车** (单会话按契约端到端闭环 -> 非作者独立会话合并执行 `code-review` 与 `verify-change` 实跑取证 -> 用户最终验收); 跨模块大变更或长时任务走**多切片编排档** (`to-execution` -> `drive-execution` -> `verify-change` -> 用户最终验收). 任何规格确认, 代理评审或独立验证报告都不替代用户本人依据已确认标准与实跑证据所作的最终验收.
