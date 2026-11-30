@@ -15,16 +15,19 @@
 #                              收工不 stop 展示服务).
 #
 # 行为约定:
-#   - ensure 对"活着但端口不对"的实例自动 stop + start 重建: 本运行时目录
-#     归展示脚本专属, 里面不该有别的端口的实例.
+#   - 本运行时目录与固定端口归展示实例专属: 其他会话不在该目录运行
+#     web_server.py start/stop, 不占用展示端口.
+#   - ensure 对"活着但端口不对"的实例自动 stop + start 重建: 目录内不该
+#     有别的端口的实例.
 #   - start/ensure 遇陌生进程占端口: web_server.py 报 port_in_use 且不漂移,
 #     本脚本原样报错退出, 不杀占用者, 不换端口.
 #   - stdout 只输出最后一行 JSON (web_server.py 的结果), 供调用方解析;
 #     诊断信息全部走 stderr. 退出码 0 成功 / 1 失败.
 #
 # 测试与演练覆盖 (不碰真实展示实例):
-#   NAVIGATE_DISPLAY_PORT / NAVIGATE_DISPLAY_RUNTIME_DIR 可覆盖固定端口与
-#   固定目录; 另可用 NAVIGATE_DISPLAY_PYTHON 指定解释器.
+#   演练用 NAVIGATE_DISPLAY_PORT / NAVIGATE_DISPLAY_RUNTIME_DIR (及可选
+#   NAVIGATE_DISPLAY_PYTHON); 直接测 web_server.py 用独立
+#   NAVIGATE_WEB_RUNTIME_DIR 与一次性端口.
 #
 # 自愈巡检: 本脚本不自带常驻巡检守护 (那会引入又一个无主单例, 正是
 # milestone-16 根因之一); ensure 幂等, 可按需重复执行或挂 cron.

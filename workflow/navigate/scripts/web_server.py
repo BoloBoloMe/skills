@@ -20,7 +20,7 @@ HTTP 端点 (绑定 0.0.0.0, 网段可读为已接受取舍, 不做认证/TLS):
   GET /api/roadmap?path=...  - 仅放行以 .json 结尾且存在的绝对路径, 否则结构化错误
   GET /__control__/ping      - 判活 (service/pid 指纹)
 
-服务启动后持续运行, 直到显式 stop.
+服务启动后持续运行, 直到显式 stop. 实验与测试须用独立 NAVIGATE_WEB_RUNTIME_DIR 与一次性端口, 禁止在常驻展示实例目录运行 start/stop (展示实例由 display_serve.sh 专属管理).
 
 结构: run_* 是命令核心, 一律返回结果 dict, 不碰 stdout 与 sys.exit.
 main() 是薄 CLI 适配器: argv 解析, JSON 序列化, 退出码.

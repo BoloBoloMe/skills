@@ -1,6 +1,6 @@
 # 产物结构: ROADMAP.json
 
-位置: `docs/changes/<feature-slug>/roadmap/ROADMAP.json`. 只存逻辑数据, 零展示坐标/颜色; 前沿 (未关闭且 `blocked_by` 全已关闭), 已关闭决策 (`close_summary` + `artifacts`) 与 DAG 边均由数据派生.
+位置: `docs/changes/<feature-slug>/roadmap/ROADMAP.json`. 只存逻辑数据, 零展示坐标/颜色; 前沿, 已关闭决策 (`close_summary` + `artifacts`) 与 DAG 边均由数据派生.
 
 ## Schema 速查
 
@@ -11,10 +11,10 @@
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `title` | string | 是 | 简述 |
-| `type` | string 枚举 | 是 | `research` / `deliberate` / `demo` / `poc` / `spec` / `execution-plan` / `implementation` / `verification` / `task` / `acceptance` |
+| `type` | string 枚举 | 是 | 见 [SKILL.md](SKILL.md#milestone) 种类 |
 | `question` | string | 是 | 本里程碑要解决的问题或交付内容 |
-| `inputs` | `{content, source?}[]` | 新建必填 | 所需内容与可追溯来源 (`source` 为文件/章节/URL/提交号, 无则省略); 无输入写 `[]` |
-| `output_dir` | string / null | 新建必填 | 传给下游 skill 的产物根目录 (同一交付单元共用, 默认 `docs/changes/<feature-slug>/`); 无则 `null` |
+| `inputs` | `{content, source?}[]` | 新建必填 | `source` 为文件/章节/URL/提交号 (无则省); 无输入写 `[]` |
+| `output_dir` | string / null | 新建必填 | 传给下游 skill 的产物根目录; 无则 `null` |
 | `status` | string 枚举 | 否 | `待处理` (默认) / `进行中` / `已关闭` |
 | `blocked_by` | string[] | 否 | 已存在的里程碑 id, 禁止环 |
 | `artifacts` | string[] | 否 | 实际产出的文件, 报告或提交链接 |
@@ -28,17 +28,13 @@
 
 ```bash
 # 读
-uv run python <skill 目录>/scripts/roadmap.py query <file> destination
 uv run python <skill 目录>/scripts/roadmap.py query <file> milestones
 
 # 写
-uv run python <skill 目录>/scripts/roadmap.py save <file> destination '"到达时: ..."'
 uv run python <skill 目录>/scripts/roadmap.py save <file> notes.0 '"方向结论..."'
 uv run python <skill 目录>/scripts/roadmap.py save <file> milestones.milestone-01 '{"title": "...", "type": "spec", "question": "...", "inputs": [], "output_dir": "docs/changes/<feature-slug>/"}'
 uv run python <skill 目录>/scripts/roadmap.py save <file> milestones.milestone-02.blocked_by '["milestone-01"]'
 uv run python <skill 目录>/scripts/roadmap.py save <file> milestones.milestone-01.status '"进行中"'
-uv run python <skill 目录>/scripts/roadmap.py save <file> milestones.milestone-01.artifacts '["docs/changes/<feature-slug>/PRODUCT.md"]'
-uv run python <skill 目录>/scripts/roadmap.py save <file> milestones.milestone-01.close_summary '"已完成..."'
 
 # 删
 uv run python <skill 目录>/scripts/roadmap.py delete <file>

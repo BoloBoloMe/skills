@@ -153,12 +153,15 @@ class RenderDocsTest(unittest.TestCase):
         text = (ROOT / "workflow/navigate/SKILL.md").read_text(encoding="utf-8")
         mapping = (ROOT / "workflow/navigate/reference/MAPPING.md").read_text(
             encoding="utf-8")
+        display_serve = (
+            ROOT / "workflow/navigate/scripts/display_serve.sh"
+        ).read_text(encoding="utf-8")
         self.assertNotIn("容器内展示配方", text)
         self.assertIn("reference/MAPPING.md", text)
-        self.assertIn("web_server.py start", text)
         self.assertIn("# 制图 Roadmap", mapping)
         self.assertIn("4. **绘制地图.", mapping)
         self.assertIn("display_serve.sh ensure", mapping)
+        self.assertIn("web_server.py start", display_serve)
 
     def test_generation_functions_are_pure(self):
         source = (SCRIPTS / "env_docs.py").read_text(encoding="utf-8")
