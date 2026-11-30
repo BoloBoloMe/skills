@@ -36,3 +36,7 @@ unset CLIPROXYAPI_KEY
 同步配置前先确认新启动环境已设置变量. 同步工具会将旧 `models.json` 备份为 `models.json.bak`, 其中可能仍含旧明文, 也须按凭据处理.
 
 删除当前文件中的明文不会清除 Git 历史或已有克隆. 旧 Key 若曾提交, 应在中转站轮换客户端 Key, 再更新受保护的凭据来源/启动环境; 不在提交说明或日志里复述旧值. 环境变量配置修改不自动轮换旧 Key, 也不追溯修改已创建容器的固定凭据.
+
+## 行中技能补全
+
+修改 [`skill-anywhere.ts`](extensions/skill-anywhere.ts) 时, 先看 [补全和展开决策](../docs/adr/0029-skill-command-routing-and-expansion.md). 在仓库根目录运行 `node --test tests/pi/skill-anywhere.test.mjs` 验证展开和菜单选择.

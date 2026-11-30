@@ -2,38 +2,12 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-/**
- * skill-anywhere: 让 /skill:name 在输入框任意位置生效.
- *
- * pi 内置只在整条输入以 "/skill:" 开头时展开 skill 命令; 本扩展补两块:
- *
- * 1. 展开 (input 事件 transform): 扫描文本中所有 "前面是行首或空白" 的
- *    /skill:name token, 原位替换为 <skill> block (格式复刻内置展开).
- *    整条开头的 token 留给内置逻辑, 避免双重处理. 未知 skill 名原样保留
- *    (与内置一致, 交给 LLM).
- *
- * 2. 补全 (addAutocompleteProvider): 空白后输入 "/" 且已打部分 "skill:"
- *    前缀时弹出 skill 命令菜单. 判定用精准前缀 (typed 是 "skill:" 的前缀
- *    或以 "skill:" 开头), 路径输入 ("/tmp" 等) 零干扰. 行首 "/" 场景一律
- *    委托内置 provider, 保持原有全命令菜单不变.
- *
- * 展开 block 与内置 _expandSkillCommand 逐字对齐:
- *   <skill name="..." location="...">
- *   References are relative to <baseDir>.
- *
- *   <body (去 frontmatter)>
- *   </skill>
- */
-
-/** 光标前 "空白后的 /token" (token 内无 / 无空白), 捕获 / 后已打的部分. */
 const INLINE_SLASH_RE = /(?:^|\s)\/([^/\s]*)$/;
-
-/** 文本中的 skill token: 前面是行首或空白, 名字到下一个空白. */
 const SKILL_TOKEN_RE = /(^|\s)(\/skill:[^\s]+)/g;
 
 export type SkillRef = {
-  name: string; // 不含 "skill:" 前缀
-  filePath: string; // SKILL.md 绝对路径
+  name: string;
+  filePath: string;
   baseDir: string;
   description: string;
 };
@@ -45,9 +19,6 @@ type CommandLike = {
   sourceInfo: { path: string; baseDir?: string };
 };
 
-/** 从 pi.getCommands() 结果提取 skill 表 (name -> SkillRef).
- * baseDir 取 SKILL.md 所在目录, 对齐内置展开的 skill.baseDir 语义
- * (sourceInfo.baseDir 是资源根的父级, 不是相对路径基准). */
 export function collectSkillRefs(commands: CommandLike[]): Map<string, SkillRef> {
   const map = new Map<string, SkillRef>();
   for (const cmd of commands) {
@@ -64,8 +35,6 @@ export function collectSkillRefs(commands: CommandLike[]): Map<string, SkillRef>
   return map;
 }
 
-/** 去掉 SKILL.md 开头的 YAML frontmatter, 返回正文 (已归一换行).
- * 复刻 pi 内置 stripFrontmatter 的 body 提取, 不引运行时依赖便于单测. */
 export function stripSkillFrontmatter(content: string): string {
   const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   if (!normalized.startsWith("---")) return normalized;
@@ -74,9 +43,6 @@ export function stripSkillFrontmatter(content: string): string {
   return normalized.slice(endIndex + 4).trim();
 }
 
-/** 展开 text 中非整条开头的 skill token.
- * readSkill: 注入文件读取便于测试; 默认同步读盘.
- * 返回 [替换后文本, 失败的 skill 名列表]; 无任何有效替换时文本原样返回. */
 export function expandSkillTokens(
   text: string,
   skills: Map<string, SkillRef>,
@@ -85,10 +51,10 @@ export function expandSkillTokens(
   const failed: string[] = [];
   let changed = false;
   const result = text.replace(SKILL_TOKEN_RE, (_match, lead: string, token: string) => {
-    if (lead.length === 0) return _match; // 整条开头留给内置展开
+    if (lead.length === 0) return _match;
     const name = token.slice("/skill:".length);
     const ref = skills.get(name);
-    if (!ref) return _match; // 未知 skill, 原样 (与内置一致)
+    if (!ref) return _match;
     try {
       const body = stripSkillFrontmatter(readSkill(ref)).trim();
       changed = true;
@@ -104,15 +70,12 @@ export function expandSkillTokens(
   return { text: result, changed, failed };
 }
 
-/** 判定光标前文本是否处于 "空白后的 /token" 补全场景 (行首命令 token 除外).
- * 返回已打的 "/" 后片段 (可为空串); 非场景返回 null. */
 export function inlineSlashPrefix(beforeCursor: string): string | null {
   if (atLineCommandToken(beforeCursor)) return null;
   const m = beforeCursor.match(INLINE_SLASH_RE);
   return m ? (m[1] ?? "") : null;
 }
 
-/** 简单子序列模糊匹配 (pattern 的字符按序出现在 target 中). */
 export function fuzzyMatch(pattern: string, target: string): boolean {
   if (!pattern) return true;
   let i = 0;
@@ -123,15 +86,10 @@ export function fuzzyMatch(pattern: string, target: string): boolean {
   return false;
 }
 
-/** 判定光标是否在行首命令 token 内 (行以 / 开头且光标前无空白).
- * 这是内置全命令菜单的适用场景, 本扩展无条件委托.
- * 不能用 "整行以 / 开头" 判定: 行首 / 之后行中后续 /token 会全部被误判
- * (如 "/help me /skill:pr" 光标在行尾时属于行中场景, 该弹 skill 菜单). */
 export function atLineCommandToken(beforeCursor: string): boolean {
   return beforeCursor.trimStart().startsWith("/") && !/\s/.test(beforeCursor);
 }
 
-/** 构建补全 provider (包装 current). 导出以便单测覆盖委托/拦截路径. */
 export function makeSkillAnywhereProvider(
   current: {
     getSuggestions: (lines: string[], cursorLine: number, cursorCol: number, options: { force?: boolean }) => Promise<unknown>;
@@ -141,23 +99,16 @@ export function makeSkillAnywhereProvider(
   getSkills: () => Map<string, SkillRef>,
 ) {
   return {
-    // 不声明 triggerCharacters: editor 会过滤掉 "/", 声明无效;
-    // 非行首 "/" 的即时触发由 installSlashTriggerEditor 的 editor 补丁承担.
-
     async getSuggestions(lines: string[], cursorLine: number, cursorCol: number, options: { force?: boolean }) {
       const line = lines[cursorLine] ?? "";
       const beforeCursor = line.slice(0, cursorCol);
 
-      // 行首命令 token 内 (光标前无空白): 无条件委托内置 provider (全命令菜单).
-      // 旧逻辑此处误拦: 行首 "/" 同时是 /token, 掉进自然触发的 null 分支, 菜单消失.
       if (atLineCommandToken(beforeCursor)) {
         return current.getSuggestions(lines, cursorLine, cursorCol, options);
       }
 
       const typed = inlineSlashPrefix(beforeCursor);
       if (typed !== null) {
-        // 非行首 /token: 一律弹 skill 菜单, fuzzy 匹配命令全串 ("skill:<name>").
-        // 无匹配: 自然触发关菜单 (继续输入即过滤), force 落内置文件补全.
         const skills = getSkills();
         const items = [...skills.values()]
           .filter((s) => fuzzyMatch(typed, `skill:${s.name}`))
@@ -171,7 +122,6 @@ export function makeSkillAnywhereProvider(
         return null;
       }
 
-      // 不在 /token 内 (如 @): 一律委托内置 provider.
       return current.getSuggestions(lines, cursorLine, cursorCol, options);
     },
 
@@ -185,7 +135,6 @@ export function makeSkillAnywhereProvider(
         inlineSlashPrefix(beforeCursor) !== null;
       if (!isMine) return current.applyCompletion(lines, cursorLine, cursorCol, item, prefix);
 
-      // 替换 "/<typed>" 为 "/skill:<name> ", 光标落在空格后 (对齐内置命令补全)
       const beforePrefix = line.slice(0, cursorCol - prefix.length);
       const afterCursor = line.slice(cursorCol);
       const newLines = [...lines];
@@ -203,23 +152,13 @@ export function makeSkillAnywhereProvider(
   };
 }
 
-/** 安装 editor 补丁: 非行首空白后的 "/" 输入即时触发 skill 补全.
- *
- * 背景: pi-tui 的 setAutocompleteTriggerCharacters 显式排除 "/"
- * (斜杠命令走行首专用触发路径), 所以 provider 声明 triggerCharacters
- * 无效, 非行首 "/" 永远不会发起查询. 这里用 CustomEditor 子类在插入
- * 后补一次触发; 行首场景由内置逻辑处理, 跳过.
- *
- * 动态 import 主包: 顶层 import 会让单测环境 (无 pi 包依赖) 解析失败.
- * private 成员 (state/tryTriggerAutocomplete) 经 as 访问: jiti 编译后
- * 无可见性检查, 失效也只是回到无补触发的现状, 无害. */
 async function installSlashTriggerEditor(ctx: {
   ui: {
     getEditorComponent(): unknown;
     setEditorComponent(factory: unknown): void;
   };
 }): Promise<void> {
-  if (ctx.ui.getEditorComponent()) return; // 其他扩展已接管 editor, 不叠加
+  if (ctx.ui.getEditorComponent()) return;
   const { CustomEditor } = (await import("@earendil-works/pi-coding-agent")) as {
     CustomEditor: new (
       tui: unknown,
@@ -240,8 +179,8 @@ async function installSlashTriggerEditor(ctx: {
       }).state;
       const line = s.lines[s.cursorLine] ?? "";
       const before = line.slice(0, s.cursorCol);
-      if (atLineCommandToken(before)) return; // 行首命令 token: 内置已触发
-      if (!/(?:^|\s)\/$/.test(before)) return; // 只补空白后 (含缩进行首) 的 "/"
+      if (atLineCommandToken(before)) return;
+      if (!/(?:^|\s)\/$/.test(before)) return;
       (this as unknown as { tryTriggerAutocomplete(): void }).tryTriggerAutocomplete();
     }
   }

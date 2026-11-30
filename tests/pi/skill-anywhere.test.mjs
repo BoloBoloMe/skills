@@ -1,5 +1,3 @@
-// skill-anywhere.ts 扩展测试: 展开 / 补全场景判定 / 模糊匹配 / frontmatter 剥离.
-// 运行: node --test tests/pi/skill-anywhere.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
@@ -15,7 +13,6 @@ import {
   stripSkillFrontmatter,
 } from "../../pi/extensions/skill-anywhere.ts";
 
-// ---- 测试夹具: 临时目录里造两个 SKILL.md ----
 function makeFixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skill-anywhere-"));
   const refs = new Map();
@@ -45,11 +42,10 @@ const fx = makeFixture();
 const readSkill = (ref) => fs.readFileSync(ref.filePath, "utf-8");
 const block = (ref) => {
   const content = fs.readFileSync(ref.filePath, "utf-8");
-  const body = content.replace(/^---\n[\s\S]*?\n---\n/, "").trim(); // 与 stripSkillFrontmatter 等价 (fixture 无嵌套 fence)
+  const body = content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
   return `<skill name="${ref.name}" location="${ref.filePath}">\nReferences are relative to ${ref.baseDir}.\n\n${body}\n</skill>`;
 };
 
-// ---- stripSkillFrontmatter ----
 test("frontmatter 剥离: 正常/缺失/坏 fence", () => {
   assert.equal(stripSkillFrontmatter("---\nname: x\n---\nbody"), "body");
   assert.equal(stripSkillFrontmatter("no frontmatter"), "no frontmatter");
@@ -57,7 +53,6 @@ test("frontmatter 剥离: 正常/缺失/坏 fence", () => {
   assert.equal(stripSkillFrontmatter("---\r\nname: x\r\n---\r\nCRLF body"), "CRLF body");
 });
 
-// ---- expandSkillTokens ----
 test("中间 token 原位展开, 前后文保留", () => {
   const out = expandSkillTokens("帮我 /skill:present 做个图", fx.refs, readSkill);
   assert.ok(out.changed);
@@ -135,28 +130,23 @@ test("整条开头 + 中间 token 混合: 中间的展开, 开头的留给内置
   );
 });
 
-// ---- inlineSkillPrefix ----
 test("非行首 /token 场景判定", () => {
   assert.equal(inlineSlashPrefix("帮我 /"), "");
   assert.equal(inlineSlashPrefix("帮我 /s"), "s");
   assert.equal(inlineSlashPrefix("帮我 /skill:ac"), "skill:ac");
   assert.equal(inlineSlashPrefix("帮我 /t"), "t");
-  // 行首 / 打完后, 行中的 /token 仍是行中场景 (回归: 曾被整行 / 开头误判)
   assert.equal(inlineSlashPrefix("/help me /"), "");
   assert.equal(inlineSlashPrefix("/help me /skill:pr"), "skill:pr");
-  assert.equal(inlineSlashPrefix("  /sk"), "sk"); // 缩进行首: 内置不认, 归 skill 菜单
-  // 行首命令 token 场景: 不接管
+  assert.equal(inlineSlashPrefix("  /sk"), "sk");
   assert.equal(inlineSlashPrefix("/skill:ac"), null);
   assert.equal(inlineSlashPrefix("/mo"), null);
   assert.equal(inlineSlashPrefix("/"), null);
-  // 非场景
-  assert.equal(inlineSlashPrefix("帮我 /tmp/x"), null); // token 内含 /
+  assert.equal(inlineSlashPrefix("帮我 /tmp/x"), null);
   assert.equal(inlineSlashPrefix("帮我 @file"), null);
   assert.equal(inlineSlashPrefix("普通文本"), null);
-  assert.equal(inlineSlashPrefix("/help me"), null); // 光标在参数区, 不在 /token 内
+  assert.equal(inlineSlashPrefix("/help me"), null);
 });
 
-// ---- fuzzyMatch ----
 test("子序列模糊匹配", () => {
   assert.equal(fuzzyMatch("", "anything"), true);
   assert.equal(fuzzyMatch("ac", "access-web"), true);
@@ -165,7 +155,6 @@ test("子序列模糊匹配", () => {
   assert.equal(fuzzyMatch("xyz", "access-web"), false);
 });
 
-// ---- collectSkillRefs ----
 test("collectSkillRefs 从命令表提取 skill", () => {
   const commands = [
     {
@@ -187,12 +176,10 @@ test("collectSkillRefs 从命令表提取 skill", () => {
   ];
   const refs = collectSkillRefs(commands);
   assert.equal(refs.size, 2);
-  // baseDir 始终是 SKILL.md 所在目录 (对齐内置 skill.baseDir), 不用 sourceInfo.baseDir (资源根父级)
   assert.equal(refs.get("present").baseDir, "/skills/present");
   assert.equal(refs.get("no-basedir").baseDir, "/skills/nb");
 });
 
-// ---- provider 路由 (回归: 行首曾误拦, 内置命令菜单消失) ----
 function setupProvider() {
   const calls = { current: 0 };
   const current = {
@@ -235,7 +222,7 @@ test("非行首 skill 匹配返回 skill 菜单, 不碰内置", async () => {
     ["帮我 /", "/"],
     ["帮我 /s", "/s"],
     ["帮我 /skill:pr", "/skill:pr"],
-    ["帮我 /pr", "/pr"], // fuzzy: p-r 命中 s-k-i-l-l-:-p-r-e-s-e-n-t
+    ["帮我 /pr", "/pr"],
   ]) {
     const out = await suggest(provider, line);
     assert.deepEqual(out.items.map((i) => i.value), ["skill:present"], line);
@@ -246,7 +233,7 @@ test("非行首 skill 匹配返回 skill 菜单, 不碰内置", async () => {
 
 test("无 skill 匹配: 自然触发无菜单, force 委托内置文件补全", async () => {
   const { provider, calls } = setupProvider();
-  assert.equal(await suggest(provider, "帮我 /tm"), null); // t-m 不命中任何 skill 命令
+  assert.equal(await suggest(provider, "帮我 /tm"), null);
   const forced = await suggest(provider, "帮我 /tm", { force: true });
   assert.deepEqual(forced.items.map((i) => i.value), ["BUILTIN"]);
   assert.equal(calls.current, 1);
@@ -261,7 +248,6 @@ test("不在 /token 内 (如 @) 一律委托", async () => {
 
 test("applyCompletion: 自己的场景替换并加空格, 其余委托", () => {
   const { provider } = setupProvider();
-  // 自己的场景: “帮我 /skill:pr" 光标在末尾, prefix=/skill:pr
   const mine = provider.applyCompletion(
     ["帮我 /skill:pr"],
     0,
@@ -271,7 +257,6 @@ test("applyCompletion: 自己的场景替换并加空格, 其余委托", () => {
   );
   assert.deepEqual(mine.lines, ["帮我 /skill:present "]);
   assert.equal(mine.cursorCol, "帮我 /skill:present ".length);
-  // 行首场景 (内置命令补全) 委托
   assert.equal(
     provider.applyCompletion(["/skill:pr"], 0, 9, { value: "skill:present" }, "/skill:pr"),
     "CURRENT",
@@ -281,7 +266,7 @@ test("applyCompletion: 自己的场景替换并加空格, 其余委托", () => {
 test("atLineCommandToken 判定", () => {
   assert.equal(atLineCommandToken("/"), true);
   assert.equal(atLineCommandToken("/sk"), true);
-  assert.equal(atLineCommandToken("  /sk"), false); // 前导空白算行中 (内置不认缩进命令)
-  assert.equal(atLineCommandToken("/help me /"), false); // 光标前有空白
+  assert.equal(atLineCommandToken("  /sk"), false);
+  assert.equal(atLineCommandToken("/help me /"), false);
   assert.equal(atLineCommandToken("abc /"), false);
 });
