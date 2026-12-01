@@ -42,7 +42,7 @@
 | [`verification-contract`](workflow/verification-contract/SKILL.md) | 实施验证契约 | 按改动类型说明如何验证, 什么结果算通过, 以及要留下哪些可复查证据. |
 | [`drive-execution`](workflow/drive-execution/SKILL.md) | 多切片编排实施 | 总指挥调度多切片实施, 合并, 全量验证与代码评审返工, 不组织成品独立验证或正式验收. |
 | [`code-review`](workflow/code-review/SKILL.md) | 实施后评审 | 派独立审核者同场核查规格实现, 编码规范与测试代码红线, 按门槛加跑旧行为影响审核. |
-| [`delete-comment`](workflow/delete-comment/SKILL.md) | 代码维护 | 清理代码注释; 手动调用. |
+| [`delete-comment`](workflow/delete-comment/SKILL.md) | 代码维护 | 清理代码注释. |
 | [`delete-docs`](workflow/delete-docs/SKILL.md) | 文档维护 | 清理过程文档并蒸馏长期资产. |
 | [`blast-radius`](workflow/blast-radius/SKILL.md) | 影响面风险核查 | 调查变更在 diff 之外的影响, 用真实代码证明关键安全事实并交接风险. |
 | [`follow-the-money`](workflow/follow-the-money/SKILL.md) | 资损风险核查 | 沿价值流审查变更, 检查授权, 数量和执行造成的资损风险. |
