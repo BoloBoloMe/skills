@@ -26,7 +26,7 @@
 | Skill | 所在环节 | 说明 |
 | --- | --- | --- |
 | [`software-engineering-consensus`](workflow/software-engineering-consensus/SKILL.md) | 全流程工程约束 | 共享工程概念, 交付与验证边界, 以及本仓库工作流术语. |
-| [`navigate`](workflow/navigate/SKILL.md) | 全流程领航 | 用 Roadmap 和分类 Milestone 组织探索, 规格确认, 实施, 独立验证与终点验收, 按规模走单切片直通或编排航线. |
+| [`navigate`](workflow/navigate/SKILL.md) | 全流程领航 | 对齐目的地与边界后按规模分流: 小需求走单会话捷径直达合验交付, 复杂需求绘 Roadmap 经薄调度与连跑推进至验收. |
 | [`use-worktree`](workflow/use-worktree/SKILL.md) | 准备工作环境 | 识别, 创建, 删除和迁移 Git worktree, 并执行安全检查. |
 | [`use-sandbox-worktree`](workflow/use-sandbox-worktree/SKILL.md) | 准备工作环境 | 管理 host worktree 与 sandbox 容器绑定对的生命周期. |
 | [`domain-awareness`](workflow/domain-awareness/SKILL.md) | 领域信息准备 | 只读发现当前仓库的领域语言, 边界和相关 ADR. |
