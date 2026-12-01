@@ -4,12 +4,12 @@ description: 按任务能力与成本为子代理选择模型和 thinking 档位
 disable-model-invocation: true
 ---
 
-评分卡 [llm-scores.json](llm-scores.json) 和价格表 [model-catalog.json](model-catalog.json) 随本 skill 在仓库维护. `score.py` 默认读脚本同目录数据, 同步 skill 时一并分发; 数据维护方式见 [bootstrap.md](bootstrap.md).
+评分卡 [llm-scores.json](llm-scores.json) 和价格表 [model-catalog.json](model-catalog.json) 随本 skill 分发. 只从价格表收录的 CLIProxyAPI 别名中选, 不因其他模型可手动调用就纳入选型. 数据维护见 [bootstrap.md](bootstrap.md).
 
 ## 步骤
 
-1. **定候选与底线**: 按任务必需能力和失败代价确定质量底线, 从当前 agent 的工具或配置核实可调用的完整 `provider/model` 名称. 评分表不是可用名单, 无法核实的候选标为待核实. 完成标准: 已列出候选及可用性状态, 任务必须满足的能力要求已写明.
-2. **取评分**: 在本 skill 目录运行 `uv run python score.py --scope 'provider/model1 provider/model2'`, 将候选的完整名称传入 `--scope`, 避免通配符漏掉未评分模型. 算分以脚本为准; 报错按提示修正, 无法修正时报告阻塞并停止; 建表/补评/更新数据时读 [bootstrap.md](bootstrap.md). 完成标准: 脚本成功返回候选评分, 或已报告错误原因与数据缺口.
+1. **定候选与底线**: 按任务必需能力和失败代价确定质量底线, 在价格表中找候选, 从当前 agent 的工具或配置核实完整 `provider/model` 名称是否可调用. 价格表不是可用名单, 无法核实的候选标为待核实. 完成标准: 已列出候选及可用性状态, 任务必须满足的能力要求已写明.
+2. **取评分**: 在本 skill 目录运行 `uv run python score.py --scope 'provider/model1 provider/model2'`, 将候选的完整名称传入 `--scope`. 脚本只输出其中在价格表内的条目, 包括已入表但未评分的别名. 算分以脚本为准; 报错按提示修正, 无法修正时报告阻塞并停止; 建表/补评/更新数据时读 [bootstrap.md](bootstrap.md). 完成标准: 脚本成功返回候选评分, 或已报告错误原因与数据缺口.
 3. **选模型**: 按下方读表规则查看贴近任务的画像, 先核对相关单项能力是否达到质量底线, 再在可调用且达标的候选中选成本较低者. 审查任务另读 [review.md](review.md). 完成标准: 已选模型有关键能力依据; 若没有可证实达标的候选, 已列出缺口并停止推荐.
 4. **选 thinking 并交代依据**: 只从已确认支持的档位中选, 目录与实际支持不符时以实际为准. 失败代价高的任务优先深档, 简单或批量的低风险任务选浅档; 拿不准时选第二深档, 仅一档则选该档. 表中的 `off` 可能只是目录缺项的回退值, 须核实. 完成标准: 已给我模型全名, thinking, 所用画像, 质量达标依据和成本理由; 无法确认支持档位时已说明缺口.
 

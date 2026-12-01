@@ -27,6 +27,12 @@ unset CLIPROXYAPI_KEY
 
 需要跨登录持久保存时, 交给系统凭据管理器或受保护的启动服务, 在启动时注入变量. 不把 Key 写进仓库, shell 启动脚本, `/etc/environment`, `env.conf` 或 `models.json`; 不用 `echo`/`printenv`/`env` 检查密钥值. 环境变量不是加密或同账户进程之间的隔离, agent 及其子进程仍能读取, 调试日志/环境转储也可能泄漏.
 
+## CLIProxyAPI 模型
+
+宿主的 `cli` 和沙箱模板都声明网关对外的 7 个模型: `gpt-sol` / `gpt-luna` / `glm` / `glm-flash` / `deepseek-flash` / `gpt-6.2-sol` / `gpt-5.6-sol`. `llm-select` 只从前 5 个网关别名中选, 不影响手动用后两个模型.
+
+宿主同步模型配置后, 若 Pi 还保存旧名, 用 `/model` 选 `cli/gpt-sol` 并按 `Ctrl+S` 保存默认模型; 用 `/scoped-models` 更新轮换范围, 或将 `settings.json` 的 `enabledModels` 设为 `["cli/*"]`. 同步只替换模型配置, 不会更新这两个偏好.
+
 ## sandbox 容器
 
 `use-sandbox-worktree` 的 CLIProxyAPI 模板不使用这份宿主模型配置. 容器三个客户端统一读取 `SWT_AGENT_CLIENT_KEY`, 固定启动入口从一份私有共享凭据文件注入进程环境, 不需要手工 `export`/source, 也不把宿主 `CLIPROXYAPI_KEY` 经 `podman create -e` 传入容器. 详见 [模板凭据与验收边界](../workflow/use-sandbox-worktree/reference/agent-templates.md#凭据与验收边界).

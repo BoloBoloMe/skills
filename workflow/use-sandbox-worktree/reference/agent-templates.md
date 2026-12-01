@@ -12,6 +12,10 @@ uv run python scripts/agent-template.py list|show <名>|validate <名>|render <�
 - 全部 DECIDE 完成后保存固定快照与随机令牌 (`runtime/<identity>/agent-templates/<容器>/<令牌>/snapshot.json`); installer 核对完整容器 ID/仓库/母体/令牌/摘要后才写配置, 配置/权限/凭据/三客户端本地解析/网关 `GET /v1/models` 全过才标 `born`.
 - 失败留 `stage=agent-template-failed` 不交付, 修复后重跑同一 `birth` 复用固定快照 (配置已装仅网关失败时只重验已有 Key, 不拷贝主机最新 Key), `resume` 不补装. `resume` 对已成容器只核对固定配置与目标, 不重装, 不换 Key, 不覆写我手工改动.
 
+## 模型范围
+
+`cliproxyapi` 模板给 Pi 和 Kimi Code 提供网关的完整清单; Codex 固定使用 Responses, 只列 GPT 模型. `llm-select` 的别名限制只用于选型, 不缩减客户端清单. 更新模板只影响用新版模板创建的容器, 不改已固定的快照.
+
 ## 凭据注入与验收边界
 
 - 凭据源须为当前账户所有 600 普通文件 (拒软链), 只读 `client_api_key` 经 stdin 注入容器 `.config/swt-agent/client-key.json` (属主 bolo, 文件 600 / 目录 700), 不进镜像/argv/`create -e`/SSH env/普通日志; management_key/上游 Key/OAuth 不进容器. 业务 env 冲突交我裁决, `env.conf` 见 [maintenance.md](maintenance.md).

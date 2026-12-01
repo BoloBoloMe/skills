@@ -72,7 +72,7 @@ mock env) 与纯函数归快层.
   建容器前, 按选定镜像跑一次只读预检 (`podman run --rm --pull=never
   --network=none`, 见 `workflow/use-sandbox-worktree/reference/agent-templates.md`).
   镜像 `2026.10.30-1` 这一代解析器要求模型带 `cost`, 会拒收当前模板
-  (glm-5.4 省略 `cost`), 真 birth 会在预检处 exit 2 并提示申请兼容镜像. 跑
+  (如 `glm` 省略 `cost`), 真 birth 会在预检处 exit 2 并提示申请兼容镜像. 跑
   m12 真容器层前先按 image-prep 审批重建 base/display/项目镜像, 或用已发布的
   兼容镜像 ref.
 - 夹具 `SwtFixture.setUp` 自动拉起 `FakeAgentTemplate`

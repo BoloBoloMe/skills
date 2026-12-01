@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026-11-24.1",
+  "version": "2026-12-01.1",
   "sources": [
     "/home/bolo/Workspace/cliproxyapi/models.pi.example.json (2026-10-13 静态参考, 不作为运行期来源)",
     "https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (GPT context_window=272000, max_context_window=872000)",
@@ -12,11 +12,14 @@
     "https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json (2026-11-18, SHA256=d50b6749506d97e5f334dbabcb666eb1689f423cf3e88cfabdcf3c536b873068: 新模型 low/medium/high/xhigh/max, max_context_window=872000)",
     "2026-11-18 新增 GPT-6.2 Astra/Sol, 共 6 个模型. 官方总窗口 1050000, 最大输入 922000; 客户端沿用 872000 配置上限, 输出 128000. 超 272K 输入时官方 input/cache 2 倍, output 1.5 倍; 此处只记短上下文基础价, 不是完整账单估算",
     "GPT-6.2 Codex 条目适配固定 0.162.1 字段, base_instructions 复用原有 GPT-6 基础指令首段; 不导入上游要求 0.166.0 的 code_mode_only/多代理/ultra/实验工具, 保持禁 WebSocket/Responses Lite/自动升级. 新模型真实网关调用及旧客户端端到端兼容性尚未验证",
-    "2026-11-24 按网关 GET /v1/models 实测对齐: 新增 glm-5.4 (z.ai 官方 1M/128K/图视频文件输入; Model API 未上线, 单价未公布, 不填 cost), 移除网关已下线条目与用户口径外的旧代 GPT (gpt-6.1-sol); glm-5.3-flash 价格/thinking 按 z.ai 现价与网关声明更新; deepseek-flash 价格按 DeepSeek 官方 peak 价更新"
+    "2026-11-24 按网关 GET /v1/models 实测对齐: 新增 glm-5.4 (z.ai 官方 1M/128K/图视频文件输入; Model API 未上线, 单价未公布, 不填 cost), 移除网关已下线条目与用户口径外的旧代 GPT (gpt-6.1-sol); glm-5.3-flash 价格/thinking 按 z.ai 现价与网关声明更新; deepseek-flash 价格按 DeepSeek 官方 peak 价更新",
+    "2026-12-01 按运行配置和 GET /v1/models 同步全部 7 个对外 ID. gpt-sol/gpt-luna 分别映射 GPT-6.1 Sol/GPT-6 Luna; glm/glm-flash 分别映射 GLM-5.4/GLM-5.3-Flash; deepseek-flash 为同名别名. GPT-5.6 Sol 的旧促销价已到期, 暂不声明价格",
+    "https://developers.openai.com/api/docs/models/gpt-6.1-sol.md (标准价/档位); https://developers.openai.com/api/docs/models/gpt-5.6-sol.md (档位, 非促销价待确认)"
   ],
   "models": [
     {
-      "id": "gpt-6.2-astra",
+      "id": "gpt-sol",
+      "name": "GPT Sol",
       "reasoning": true,
       "thinkingLevelMap": {
         "off": null,
@@ -34,10 +37,10 @@
       "contextWindow": 872000,
       "maxTokens": 128000,
       "cost": {
-        "input": 8,
-        "output": 40,
-        "cacheRead": 0.4,
-        "cacheWrite": 10
+        "input": 2,
+        "output": 10,
+        "cacheRead": 0.1,
+        "cacheWrite": 2.5
       },
       "api": "openai-responses",
       "compat": {
@@ -68,6 +71,29 @@
         "cacheRead": 0.1,
         "cacheWrite": 2.5
       },
+      "api": "openai-responses",
+      "compat": {
+        "supportsToolSearch": true
+      }
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "contextWindow": 872000,
+      "maxTokens": 128000,
       "api": "openai-responses",
       "compat": {
         "supportsToolSearch": true
@@ -110,8 +136,8 @@
       }
     },
     {
-      "id": "glm-5.3-flash",
-      "name": "GLM 5.3 Flash",
+      "id": "glm-flash",
+      "name": "GLM Flash",
       "reasoning": true,
       "thinkingLevelMap": {
         "off": null,
@@ -145,8 +171,8 @@
       }
     },
     {
-      "id": "glm-5.4",
-      "name": "GLM 5.4",
+      "id": "glm",
+      "name": "GLM",
       "reasoning": true,
       "thinkingLevelMap": {
         "off": null,
@@ -175,7 +201,8 @@
       }
     },
     {
-      "id": "gpt-6-luna",
+      "id": "gpt-luna",
+      "name": "GPT Luna",
       "reasoning": true,
       "thinkingLevelMap": {
         "off": "none",
@@ -208,9 +235,9 @@
     "version": "0.162.1",
     "models": [
       {
-        "slug": "gpt-6.2-astra",
-        "display_name": "GPT-6.2-Astra",
-        "description": "Our most capable model for complex coding and professional work.",
+        "slug": "gpt-sol",
+        "display_name": "GPT Sol (6.1)",
+        "description": "GPT-6.1 Sol for complex coding and professional work.",
         "default_reasoning_level": "low",
         "supported_reasoning_levels": [
           {
@@ -253,6 +280,59 @@
         "supports_reasoning_summary_parameter": true,
         "supports_reasoning_summaries": true,
         "base_instructions": "You are Codex, an agent based on GPT-6. You and the user share one workspace, and your job is to collaborate with them until their intended goal is completely handled.",
+        "upgrade": null,
+        "experimental_supported_tools": [],
+        "context_window": 872000,
+        "max_context_window": 872000,
+        "prefer_websockets": false,
+        "use_responses_lite": false
+      },
+      {
+        "slug": "gpt-5.6-sol",
+        "display_name": "GPT-5.6-Sol",
+        "description": "Older generation workhorse model.",
+        "default_reasoning_level": "low",
+        "supported_reasoning_levels": [
+          {
+            "effort": "low",
+            "description": "Fast responses with lighter reasoning"
+          },
+          {
+            "effort": "medium",
+            "description": "Balances speed and reasoning depth for everyday tasks"
+          },
+          {
+            "effort": "high",
+            "description": "Greater reasoning depth for complex problems"
+          },
+          {
+            "effort": "xhigh",
+            "description": "Extra high reasoning depth for complex problems"
+          },
+          {
+            "effort": "max",
+            "description": "Maximum reasoning depth for the hardest problems"
+          }
+        ],
+        "shell_type": "shell_command",
+        "visibility": "list",
+        "supported_in_api": true,
+        "priority": 5,
+        "availability_nux": null,
+        "support_verbosity": true,
+        "default_verbosity": "low",
+        "apply_patch_tool_type": "freeform",
+        "truncation_policy": {
+          "mode": "tokens",
+          "limit": 10000
+        },
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "supports_reasoning_summary_parameter": true,
+        "supports_reasoning_summaries": true,
+        "base_instructions": "You are Codex, an agent based on GPT-5. You and the user share one workspace, and your job is to collaborate with them until their goal is genuinely handled.",
         "upgrade": null,
         "experimental_supported_tools": [],
         "context_window": 872000,
@@ -314,8 +394,8 @@
         "use_responses_lite": false
       },
       {
-        "slug": "gpt-6-luna",
-        "display_name": "GPT-6-Luna",
+        "slug": "gpt-luna",
+        "display_name": "GPT Luna (6)",
         "description": "Fast and affordable model for easier tasks.",
         "default_reasoning_level": "medium",
         "supported_reasoning_levels": [

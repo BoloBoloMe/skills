@@ -1,7 +1,7 @@
 {
-  "baseline": "cli/glm-5.3-flash",
+  "baseline": "cli/glm-flash",
   "models": {
-    "cli/glm-5.3-flash": {
+    "cli/glm-flash": {
       "coding": 1,
       "knowledge": 1,
       "longctx": 1,
@@ -18,43 +18,7 @@
         "speed": "基准锚: AA 每任务 36.5 min, 输出 61 tok/s"
       }
     },
-    "cli/gpt-6.2-sol": {
-      "coding": 1.83,
-      "knowledge": 2.06,
-      "longctx": 1.04,
-      "multimodal": 1.0,
-      "stability": 1,
-      "speed": 3.61,
-      "updatedAt": "2026-11-24",
-      "note": "能力接近 astra, 价格约其 1/4, 每任务快. 适合做日常复杂任务的主力",
-      "evidence": {
-        "coding": "AA TB4.0 60.1/32.8",
-        "knowledge": "AA II 57.3/27.8",
-        "longctx": "AA-LCR 0.833/0.80",
-        "multimodal": "弱: 官方支持图像输入, AA 未评测其 MMMU-Pro",
-        "stability": "弱: 无数据",
-        "speed": "AA 每任务 10.1/36.5 min"
-      }
-    },
-    "cli/gpt-6.2-astra": {
-      "coding": 1.95,
-      "knowledge": 2.24,
-      "longctx": 1.04,
-      "multimodal": 1.5,
-      "stability": 1,
-      "speed": 2.61,
-      "updatedAt": "2026-11-24",
-      "note": "全表最强, 极昂贵. 适合定方向做决策和难任务, 不适合批量",
-      "evidence": {
-        "coding": "AA TB4.0 64.1/32.8",
-        "knowledge": "AA II 62.1/27.8",
-        "longctx": "AA-LCR 0.833/0.80",
-        "multimodal": "AA MMMU-Pro 89%",
-        "stability": "弱: 无数据",
-        "speed": "AA 每任务 14.0/36.5 min"
-      }
-    },
-    "cli/gpt-6-luna": {
+    "cli/gpt-luna": {
       "coding": 0.38,
       "knowledge": 1.0,
       "longctx": 1.04,

@@ -75,33 +75,32 @@ class DataTests(TemporaryCase):
     def test_deterministic_and_native_catalog_consumed(self):
         self.assertEqual(template.snapshot(self.bundle), template.snapshot(copy.deepcopy(self.bundle)))
         files = self.value["files"]
-        expected_models = {"deepseek-flash", "glm-5.3-flash", "glm-5.4", "gpt-6-luna",
-                           "gpt-6.2-astra", "gpt-6.2-sol"}
+        expected_models = {"deepseek-flash", "glm-flash", "glm", "gpt-luna", "gpt-sol",
+                           "gpt-5.6-sol", "gpt-6.2-sol"}
         pi = json.loads(files[".pi/agent/models.json"])
         self.assertEqual({m["id"] for m in pi["providers"]["cli"]["models"]}, expected_models)
         pi_settings = json.loads(files[".pi/agent/settings.overlay.json"])
         self.assertEqual(pi_settings["defaultModel"], "deepseek-flash")
         codex = tomllib.loads(files[".codex/config.toml"])
-        self.assertEqual(codex["model"], "gpt-6-luna")
+        self.assertEqual(codex["model"], "gpt-luna")
         self.assertEqual(codex["model_catalog_json"], "/home/bolo/.codex/models.json")
         catalog = json.loads(files[".codex/models.json"])
         self.assertEqual({m["slug"] for m in catalog["models"]},
-                         {"gpt-6-luna", "gpt-6.2-astra", "gpt-6.2-sol"})
+                         {"gpt-luna", "gpt-sol", "gpt-5.6-sol", "gpt-6.2-sol"})
         self.assertTrue(all(m["upgrade"] is None and not m["prefer_websockets"] for m in catalog["models"]))
         kimi = tomllib.loads(files[".kimi-code/config.toml"])
         self.assertEqual(kimi["default_model"], "cliproxy-chat/deepseek-flash")
         self.assertEqual(set(kimi["models"]), {
-            "cliproxy-chat/deepseek-flash", "cliproxy-chat/glm-5.3-flash",
-            "cliproxy-chat/glm-5.4",
-            "cliproxy-responses/gpt-6-luna",
-            "cliproxy-responses/gpt-6.2-astra", "cliproxy-responses/gpt-6.2-sol",
+            "cliproxy-chat/deepseek-flash", "cliproxy-chat/glm-flash", "cliproxy-chat/glm",
+            "cliproxy-responses/gpt-luna", "cliproxy-responses/gpt-sol",
+            "cliproxy-responses/gpt-5.6-sol", "cliproxy-responses/gpt-6.2-sol",
         })
         self.assertEqual({p["base_url"] for p in kimi["providers"].values()}, {self.bundle["template"]["base_url"]})
         self.assertNotIn(KEY, json.dumps(self.value))
         self.assertNotIn(MANAGEMENT, json.dumps(self.value))
 
     def test_cost_optional_but_complete_when_present(self):
-        # 价格未公布的模型 (如 glm-5.4) 可省略 cost; 出现时必须完整合法.
+        # 价格未公布的模型 (如 glm) 可省略 cost; 出现时必须完整合法.
         data = copy.deepcopy(self.bundle)
         for model in data["catalog"]["models"]:
             model.pop("cost", None)
@@ -116,7 +115,7 @@ class DataTests(TemporaryCase):
             lambda t, c: t["credential"].update(field="management_key"),
             lambda t, c: t.update(base_url="http://user:secret@host/v1"),
             lambda t, c: t["defaults"]["pi"].update(model="not-present"),
-            lambda t, c: t["defaults"]["codex"].update(model="glm-5.3"),
+            lambda t, c: t["defaults"]["codex"].update(model="glm"),
             lambda t, c: c["models"].append(copy.deepcopy(c["models"][0])),
             lambda t, c: c["models"][0].update(contextWindow=-1),
             lambda t, c: c["models"][0].update(input=[{}]),

@@ -73,7 +73,7 @@ class GlobTests(unittest.TestCase):
 
 
 class ResolveScopeTests(unittest.TestCase):
-    def test_default_uses_table_keys(self):
+    def test_default_uses_catalog_keys(self):
         args = mock.Mock(scope=None)
         self.assertCountEqual(score.resolve_scope(args, {"a/b": {}, "c/d": {}}), ["a/b", "c/d"])
 
@@ -81,10 +81,6 @@ class ResolveScopeTests(unittest.TestCase):
         args = mock.Mock(scope="openai/*")
         self.assertCountEqual(score.resolve_scope(args, {"openai/x": {}, "openai/y": {}, "z/a": {}}),
                               ["openai/x", "openai/y"])
-
-    def test_literal_kept_even_outside_table(self):
-        args = mock.Mock(scope="free/m1")
-        self.assertEqual(score.resolve_scope(args, {"z/a": {}}), ["free/m1"])
 
     def test_scope_no_match_returns_empty(self):
         args = mock.Mock(scope="nomatch/*")
@@ -223,7 +219,7 @@ class MainFailReasonTests(unittest.TestCase):
     def test_bad_baseline_baseline_free_in_catalog(self):
         # baseline 免费(cost=0) 是无效分母, 且 scope 非空时才报 bad-baseline (而非 bad-scope).
         self._assert_reason(json.dumps({"baseline": "a/free", "models": {"a/x": {"coding": 1}}}),
-                            "bad-baseline", cat={"models": {"a/free": {"cost": {"input": 0, "output": 0}},
+                            "bad-baseline", cat={"models": {"a/free": {"cost": {"input": 0, "output": 0}}, "a/x": {},
                                                                  "a/x": {"cost": {"input": 1, "output": 1}}}})
 
     def _assert_reason(self, scores_json, reason, scope=None, needle=None, cat=None):
@@ -256,19 +252,34 @@ class SmokeTests(unittest.TestCase):
             old.mkdir(parents=True)
             for name in ("llm-scores.json", "model-catalog.json"):
                 (old / name).write_text("invalid legacy data", encoding="utf-8")
-            result = subprocess.run(
-                ["uv", "run", "--no-project", "--offline", "python", str(SCRIPT_PATH),
-                 "--scope", "cli/glm-5.3-flash cli/gpt-6.2-astra cli/gpt-6.2-sol cli/glm-5.4"],
-                cwd=tmp, env={**os.environ, "HOME": tmp},
-                capture_output=True, text=True, check=False,
+            cases = (
+                ([], {"cli/gpt-sol [未评分]", "cli/gpt-luna", "cli/glm [未评分]",
+                      "cli/glm-flash", "cli/deepseek-flash"}),
+                (["--scope", "cli/glm* cli/gpt-sol cli/gpt-6.2-sol cli/gpt-5.6-sol"],
+                 {"cli/glm [未评分]", "cli/glm-flash", "cli/gpt-sol [未评分]"}),
             )
-            self.assertEqual(0, result.returncode, result.stderr)
-            self.assertIn("cli/glm-5.3-flash", result.stdout)
-            self.assertIn("cli/glm-5.4 [未评分]", result.stdout)
-            self.assertNotIn("cli/gpt-6.2-astra [未评分]", result.stdout)
-            self.assertNotIn("cli/gpt-6.2-sol [未评分]", result.stdout)
-            self.assertIn("thinking 支持: low/medium/high/xhigh/max", result.stdout)
-            self.assertIn("thinking 支持: low/high/max", result.stdout)
+            for extra, expected in cases:
+                with self.subTest(scope=extra):
+                    result = subprocess.run(
+                        ["uv", "run", "--no-project", "--offline", "python", str(SCRIPT_PATH), *extra],
+                        cwd=tmp, env={**os.environ, "HOME": tmp},
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual({line for line in result.stdout.splitlines() if line.startswith("cli/")}, expected)
+                    self.assertIn("thinking 支持: low/medium/high/xhigh/max", result.stdout)
+                    self.assertIn("thinking 支持: low/high/max", result.stdout)
+
+    def test_scope_with_no_aliases_does_not_fall_back(self):
+        for scope in ("cli/gpt-6.2-sol cli/gpt-5.6-sol", ""):
+            with self.subTest(scope=scope):
+                result = subprocess.run(
+                    ["uv", "run", "--no-project", "--offline", "python", str(SCRIPT_PATH), "--scope", scope],
+                    cwd=ROOT, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertTrue(result.stderr.startswith("bad-scope:"), result.stderr)
+                self.assertEqual(result.stdout, "")
 
     def test_end_to_end_output_contains_baseline(self):
         with tempfile.TemporaryDirectory() as tmp:

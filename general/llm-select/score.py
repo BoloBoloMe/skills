@@ -5,8 +5,8 @@
 只依赖本 skill 目录随仓库维护的两份数据 (可用 --scores/--catalog 覆盖):
   评分表      llm-scores.json    baseline + 各模型六维能力比率分 (bootstrap.md 建立)
   模型目录    model-catalog.json 每个候选模型的 cost/reasoning/thinking 支持档
-候选范围 (scope) 由调用方决定: 缺省 = 评分表 models 的键; --scope 指定完整候选集 (glob, 空格/逗号分隔),
-  替换缺省范围; 候选内评分表外的模型标 [未评分]. 用于把本平台可用列表 (如 pi 的 enabledModels) 直接作候选.
+候选只来自模型目录; --scope (glob, 空格/逗号分隔) 可用平台可用名单进一步缩小范围.
+  目录内但评分表外的候选标 [未评分].
 
 失败时向 stderr 输出原因并退出 1: no-table / no-catalog / bad-scope / bad-baseline / bad-json.
 """
@@ -89,30 +89,11 @@ def glob_match(pattern: str, value: str) -> bool:
     return re.fullmatch(rx, value) is not None
 
 
-def resolve_scope(args, entries: dict) -> list:
-    """候选范围: 缺省 = 评分表 models 键; --scope 指定完整候选集 (替换缺省), glob 展开,
-    字面名即使不在评分表也保留 (评分表外候选标未评分)."""
-    if not args.scope:
-        return list(entries.keys())
-    out = []
-    for pattern in re.split(r"[\s,]+", args.scope.strip()):
-        if not pattern:
-            continue
-        out.append(pattern)
-    # 把 glob 展开成评分表内匹配 + 保留字面名 (评分表外的未评分候选)
-    seen = set()
-    result = []
-    for pattern in out:
-        if any(ch in pattern for ch in "*?"):
-            for key in entries:
-                if glob_match(pattern, key) and key not in seen:
-                    seen.add(key)
-                    result.append(key)
-        else:
-            if pattern not in seen:
-                seen.add(pattern)
-                result.append(pattern)
-    return result
+def resolve_scope(args, catalog: dict) -> list:
+    if args.scope is None:
+        return list(catalog)
+    patterns = re.split(r"[\s,]+", args.scope.strip())
+    return [full for full in catalog if any(glob_match(pattern, full) for pattern in patterns)]
 
 
 def unit_cost(cost: dict):
@@ -292,14 +273,14 @@ def main() -> None:
     parser.add_argument("--catalog", type=Path, default=DEFAULT_DATA_DIR / "model-catalog.json",
                         help="模型目录路径 (默认脚本同目录的 model-catalog.json)")
     parser.add_argument("--scope", type=str, default=None,
-                        help="候选范围: 完整候选集 (glob, 空格/逗号分隔), 替换缺省. 缺省用评分表 models 键.")
+                        help="只保留模型目录中匹配的候选 (glob, 空格/逗号分隔). 缺省用整个模型目录.")
     args = parser.parse_args()
 
     catalog = load_catalog(args.catalog)
     baseline, entries = load_table(args.scores)
-    scope = resolve_scope(args, entries)
+    scope = resolve_scope(args, catalog)
     if not scope:
-        fail("bad-scope", "--scope 未匹配到任何模型")
+        fail("bad-scope", "--scope 在模型目录中未匹配到任何模型")
     prices = price_scores(catalog, scope, baseline)
     if prices is None:
         fail("bad-baseline", f"{baseline} (不在模型目录或单位成本无效)")
