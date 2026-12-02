@@ -45,7 +45,7 @@ export function expandSkillTokens(
     const ref = skills.get(name);
     if (!ref) return _match;
     changed = true;
-    return `${lead}调用 skill: ${ref.filePath}`;
+    return `${lead}调用 skill [${ref.filePath}]`;
   });
   return { text: result, changed };
 }
