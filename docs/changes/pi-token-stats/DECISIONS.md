@@ -92,3 +92,15 @@
 - **理由**: 初版最小化, 无明确导出需求.
 - **预计影响**: 无导出相关代码.
 - **相关 issue**: ITEM-04
+
+## 事实
+
+### F001 Usage 与上下文占用不是同一种精度
+- 状态: 当前有效
+- 来源: 清理前提交 66c76acebcd03e727d68b266ce65a17fa41b229d 中 ITEM-01 的 Pi 源码调查; 当时 pi-ai Usage 和 compaction 实现.
+- 内容: assistant usage 的 input/output/cacheRead/cacheWrite/totalTokens 是 API 返回聚合, reasoning 是 output 子集. getContextUsage/tokensBefore 用最后一条有效 usage 加其后消息 chars/4 估算, 图片用常数估算, 压缩后缺有效 usage 可为 null. 所以不能把混合上下文估计冒充精确计费量或按来源拆 input. before_provider_request 给请求体, after_provider_response 给 status/headers, 均不直接给 usage. 来源调查未固定 Pi 版本, 后续实现须按实际版本核对, 不修改 D001-D010 原确认内容.
+
+### F002 Claude Code 参考未实测且原计划未完成
+- 状态: 当前有效
+- 来源: 同一提交的 ITEM-02 研究警告与 BACKLOG/ITEM-03..06.
+- 内容: Claude Code 的 UI/历史存储/细分类说法仅来自训练数据, 当时未访问原文或实跑, 不能作为已确认事实. 原计划分类体系/原型/历史批量统计尚未闭环, 与 D007 当前会话范围有差异; 本次只清理文档, 不替我解决范围分支或认定插件已完成.

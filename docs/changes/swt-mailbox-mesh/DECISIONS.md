@@ -185,3 +185,8 @@
 - 状态: 已变更 (→ 本变更 D008/D009)
 - 来源: workflow/use-sandbox-worktree/scripts/swt-base-server.py:363-375, 400-420 (2026-09-18 读取)
 - 内容: 原实现: poll 命中时先标 delivered 再回响应; ack 把 delivered 改 processed; 无 delivered 超时回队列逻辑. 消息存 SQLite, 7 天滚动清理 processed. 本变更推翻: 消息改全内存 (D008), 投递改租约三态 (D009).
+
+### F005 长轮询实测范围与旧机制退役观察
+- 状态: 当前有效
+- 来源: [超时原件](agent-timeout-findings.md), 2026-09-20; 清理前提交 66c76acebcd03e727d68b266ce65a17fa41b229d 中 ISSUE-09/10 的当日记录.
+- 内容: 我当日收窄取信 agent 实测范围到 pi, codex/kimi 未测, 不改 D018 原确认记录. pi 的 sleep 600 实际跑满, 但工具显式预算 700 秒, 没验证默认预算或无限期可靠性. 旧扩展/单体源码已退役, 当日同步后我观察新会话无后台取信活动; 这是旧版本时点事实, 不是现行 mailbox 自动取信的要求.

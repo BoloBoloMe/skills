@@ -574,3 +574,18 @@
 - 预计影响: `workflow/use-sandbox-worktree/scripts/image-prep.py` (base 需求行 + herdr 下载 URL)
 - 实际影响: 已实现并重建三层 `2026.10.07-2`; 仓库改动随宿主验证轮提交
 - 需要调整: 无 (base 与 display 仍只在用户明说时重建, 本条不引入自动检测)
+
+### F023 M12 已追认补充与后续适用边界
+- 状态: 当前有效
+- 来源: [M12 原始追认记录](UNAUTHORIZED_DECISIONS.md) U-001..U-013, 2026-09-07 我逐组追认; 后续 D046/D048/D056/D058.
+- 内容: 13 条已追认记录保留原文/完整理由, 不把同文件 U-014 之后的自主选择一并视为我确认. 已追认内容包括执行计划派生, 指纹收据路径/微秒 id, records-root/runtime 身份与锁/审计位置, whitelist 自动放行 daemon 地址及全端口风险, switch 目标前置, 运行时 ssh Key/测试镜像, 用例归口/git 否定语法实测, remove/apply --merge, 当时模型选型备案, 共享 daemon, 先断网再删及必要多容器改动. 这是当时确认事实, 不新建一套当前接口: 后续 switch 已删, daemon/授权域由 D058 按对隔离, netns 定位按 D048, 凭据方式按 D046, 不复活旧共享主仓形态.
+
+### F024 2026-09-11 netns 修复的实跑边界
+- 状态: 当前有效
+- 来源: 修复提交 c4131a8; 清理前提交 66c76acebcd03e727d68b266ce65a17fa41b229d 中 netns-multi-container-fix-complete 交接记录; `tests/test_swt_m12.py`, `tests/test_swt_m07.py`.
+- 内容: birth/resume/网络检查/清理改按目标容器当前 SandboxKey, 不信 stop/start 前的 runtime netns; 全局 pasta 兜底只接受唯一实例. 真干扰容器回归通过. m12 独立全量 90 passed, m07 35 passed, 并存容器场景 m07/m09/m12 共 150 passed, 额外 netns/hostname/6080 6 passed. 演练容器当时恢复 running, 显示 degraded 为已存在 x11vnc 未监听, 不冒充显示全链已过. 未同步安装版/未推 origin; 这些是当日结果, 不代表当前机器现场.
+
+### F025 M15/M16 测试提速与清理事故的证据限制
+- 状态: 当前有效
+- 来源: 同一 [自主记录](UNAUTHORIZED_DECISIONS.md) U-015..U-023 与末尾事故记录; `tests/run`, `tests/conftest.py` 的历史实现.
+- 内容: 旧 m12 主链被 17 个子类重复继承, 去重后 96→79 个执行/5m18s→4m16s, 不删除独特场景. 共享 birth 候选仅约 2% 收益, 当时未采用; 后续并行 -n 4/-n 12 提速为特定机器测量, 不能作为永久预算. 匿名卷/孤儿进程泄漏曾耗尽 Podman 锁, terminate 加 -v 有真实卷消失回归. 一次按 swt- 名称前缀清理误删他会话已停容器, 已推送代码未损失, 未推送容器状态不可恢复; 清理只能按本任务资源身份, 不能按宽泛名字扫共享存储. 本次不重新批准历史全机清扫钩子或未追认的指标降级.
