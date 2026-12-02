@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +10,6 @@ import {
   fuzzyMatch,
   inlineSlashPrefix,
   makeSkillAnywhereProvider,
-  stripSkillFrontmatter,
 } from "../../pi/extensions/skill-anywhere.ts";
 
 function makeFixture() {
@@ -39,46 +38,34 @@ function makeFixture() {
 }
 
 const fx = makeFixture();
-const readSkill = (ref) => fs.readFileSync(ref.filePath, "utf-8");
-const block = (ref) => {
-  const content = fs.readFileSync(ref.filePath, "utf-8");
-  const body = content.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-  return `<skill name="${ref.name}" location="${ref.filePath}">\nReferences are relative to ${ref.baseDir}.\n\n${body}\n</skill>`;
-};
+after(() => fs.rmSync(fx.dir, { recursive: true, force: true }));
 
-test("frontmatter 剥离: 正常/缺失/坏 fence", () => {
-  assert.equal(stripSkillFrontmatter("---\nname: x\n---\nbody"), "body");
-  assert.equal(stripSkillFrontmatter("no frontmatter"), "no frontmatter");
-  assert.equal(stripSkillFrontmatter("---\nunclosed"), "---\nunclosed");
-  assert.equal(stripSkillFrontmatter("---\r\nname: x\r\n---\r\nCRLF body"), "CRLF body");
-});
-
-test("中间 token 原位展开, 前后文保留", () => {
-  const out = expandSkillTokens("帮我 /skill:present 做个图", fx.refs, readSkill);
+test("中间 token 替换为调用提示词, 前后文保留且不注入正文", () => {
+  const out = expandSkillTokens("帮我 /skill:present 做个图", fx.refs);
   assert.ok(out.changed);
-  assert.equal(out.text, `帮我 ${block(fx.refs.get("present"))} 做个图`);
+  assert.equal(out.text, `帮我 调用 skill: ${fx.dir}/present/SKILL.md 做个图`);
 });
 
 test("整条开头留给内置, 不动", () => {
-  const out = expandSkillTokens("/skill:present 做个图", fx.refs, readSkill);
+  const out = expandSkillTokens("/skill:present 做个图", fx.refs);
   assert.equal(out.changed, false);
   assert.equal(out.text, "/skill:present 做个图");
 });
 
-test("第二行行首展开 (换行算空白边界)", () => {
-  const out = expandSkillTokens("第一行\n/skill:present", fx.refs, readSkill);
+test("第二行行首替换为调用提示词 (换行算空白边界)", () => {
+  const out = expandSkillTokens("第一行\n/skill:present", fx.refs);
   assert.ok(out.changed);
-  assert.equal(out.text, `第一行\n${block(fx.refs.get("present"))}`);
+  assert.equal(out.text, `第一行\n调用 skill: ${fx.dir}/present/SKILL.md`);
 });
 
-test("缩进行首展开", () => {
-  const out = expandSkillTokens("  /skill:present", fx.refs, readSkill);
+test("缩进行首替换为调用提示词", () => {
+  const out = expandSkillTokens("  /skill:present", fx.refs);
   assert.ok(out.changed);
-  assert.equal(out.text, `  ${block(fx.refs.get("present"))}`);
+  assert.equal(out.text, `  调用 skill: ${fx.dir}/present/SKILL.md`);
 });
 
 test("未知 skill 原样保留", () => {
-  const out = expandSkillTokens("用 /skill:nope 试试", fx.refs, readSkill);
+  const out = expandSkillTokens("用 /skill:nope 试试", fx.refs);
   assert.equal(out.changed, false);
   assert.equal(out.text, "用 /skill:nope 试试");
 });
@@ -88,45 +75,41 @@ test("URL 与路径中的 /skill: 不误伤", () => {
     "看 https://example.com/skill:present",
     "路径 a/skill:present 不展开",
   ]) {
-    const out = expandSkillTokens(text, fx.refs, readSkill);
+    const out = expandSkillTokens(text, fx.refs);
     assert.equal(out.changed, false, text);
     assert.equal(out.text, text);
   }
 });
 
-test("多个 token 全部展开", () => {
-  const out = expandSkillTokens(
-    "先 /skill:access-web 再 /skill:present",
-    fx.refs,
-    readSkill,
-  );
+test("多个 token 全部替换为调用提示词", () => {
+  const out = expandSkillTokens("先 /skill:access-web 再 /skill:present", fx.refs);
   assert.ok(out.changed);
   assert.equal(
     out.text,
-    `先 ${block(fx.refs.get("access-web"))} 再 ${block(fx.refs.get("present"))}`,
+    `先 调用 skill: ${fx.dir}/access-web/SKILL.md 再 调用 skill: ${fx.dir}/present/SKILL.md`,
   );
 });
 
 test("名字带斜杠不展开 (与内置行为一致)", () => {
-  const out = expandSkillTokens("x /skill:present/y z", fx.refs, readSkill);
+  const out = expandSkillTokens("x /skill:present/y z", fx.refs);
   assert.equal(out.changed, false);
 });
 
-test("读文件失败: 原样保留并报告", () => {
-  const out = expandSkillTokens("x /skill:present y", fx.refs, () => {
-    throw new Error("boom");
-  });
-  assert.equal(out.changed, false);
-  assert.deepEqual(out.failed, ["present"]);
-  assert.equal(out.text, "x /skill:present y");
+test("文件已不可读仍注入路径, 不读取正文", (t) => {
+  const local = makeFixture();
+  t.after(() => fs.rmSync(local.dir, { recursive: true, force: true }));
+  fs.unlinkSync(local.refs.get("present").filePath);
+  const out = expandSkillTokens("x /skill:present y", local.refs);
+  assert.ok(out.changed);
+  assert.equal(out.text, `x 调用 skill: ${local.dir}/present/SKILL.md y`);
 });
 
-test("整条开头 + 中间 token 混合: 中间的展开, 开头的留给内置", () => {
-  const out = expandSkillTokens("/skill:present 参数 /skill:access-web", fx.refs, readSkill);
+test("整条开头 + 中间 token 混合: 中间的替换为提示词, 开头的留给内置", () => {
+  const out = expandSkillTokens("/skill:present 参数 /skill:access-web", fx.refs);
   assert.ok(out.changed);
   assert.equal(
     out.text,
-    `/skill:present 参数 ${block(fx.refs.get("access-web"))}`,
+    `/skill:present 参数 调用 skill: ${fx.dir}/access-web/SKILL.md`,
   );
 });
 

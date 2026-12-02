@@ -1,5 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 const INLINE_SLASH_RE = /(?:^|\s)\/([^/\s]*)$/;
@@ -35,39 +34,20 @@ export function collectSkillRefs(commands: CommandLike[]): Map<string, SkillRef>
   return map;
 }
 
-export function stripSkillFrontmatter(content: string): string {
-  const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  if (!normalized.startsWith("---")) return normalized;
-  const endIndex = normalized.indexOf("\n---", 3);
-  if (endIndex === -1) return normalized;
-  return normalized.slice(endIndex + 4).trim();
-}
-
 export function expandSkillTokens(
   text: string,
   skills: Map<string, SkillRef>,
-  readSkill: (ref: SkillRef) => string = (ref) => readFileSync(ref.filePath, "utf-8"),
-): { text: string; changed: boolean; failed: string[] } {
-  const failed: string[] = [];
+): { text: string; changed: boolean } {
   let changed = false;
   const result = text.replace(SKILL_TOKEN_RE, (_match, lead: string, token: string) => {
     if (lead.length === 0) return _match;
     const name = token.slice("/skill:".length);
     const ref = skills.get(name);
     if (!ref) return _match;
-    try {
-      const body = stripSkillFrontmatter(readSkill(ref)).trim();
-      changed = true;
-      return (
-        `${lead}<skill name="${ref.name}" location="${ref.filePath}">\n` +
-        `References are relative to ${ref.baseDir}.\n\n${body}\n</skill>`
-      );
-    } catch {
-      failed.push(name);
-      return _match;
-    }
+    changed = true;
+    return `${lead}调用 skill: ${ref.filePath}`;
   });
-  return { text: result, changed, failed };
+  return { text: result, changed };
 }
 
 export function inlineSlashPrefix(beforeCursor: string): string | null {
@@ -194,14 +174,11 @@ async function installSlashTriggerEditor(ctx: {
 export default function (pi: ExtensionAPI) {
   const getSkills = () => collectSkillRefs(pi.getCommands() as CommandLike[]);
 
-  pi.on("input", async (event, ctx) => {
+  pi.on("input", async (event) => {
     if (!event.text.includes("/skill:")) return;
     const skills = getSkills();
     if (skills.size === 0) return;
-    const { text, changed, failed } = expandSkillTokens(event.text, skills);
-    if (failed.length > 0 && ctx.hasUI) {
-      ctx.ui.notify(`[skill-anywhere] 读取 skill 失败: ${failed.join(", ")}`, "error");
-    }
+    const { text, changed } = expandSkillTokens(event.text, skills);
     if (!changed) return;
     return { action: "transform", text };
   });
