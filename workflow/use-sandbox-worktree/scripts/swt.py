@@ -902,13 +902,35 @@ def find_mother(repo: Path, branch: str) -> tuple[Path | None, bool]:
     return (target if target.exists() else None), False
 
 
+def daemon_export_paths(pid: int, command: str) -> set[str]:
+    """pgrep 的文本会丢失空格边界, 优先读真实 argv; 只比较精确 export 路径."""
+    try:
+        argv = Path(f"/proc/{pid}/cmdline").read_bytes().decode().rstrip("\0").split("\0")
+    except (OSError, UnicodeError):
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            return set()
+    start = 2 if len(argv) > 1 and argv[1] == "daemon" else 1
+    paths = {Path(arg).resolve() for arg in argv[start:] if arg.startswith("/")}
+    mothers = set()
+    for path in paths:
+        if (path / "gitdir").is_file():
+            try:
+                path = Path((path / "gitdir").read_text().strip()).parent
+            except (OSError, UnicodeError) as exc:
+                print(f"[SWT] 无法反解 daemon 母体: {path}: {type(exc).__name__}", file=sys.stderr)
+                continue
+        elif path.name == ".git":
+            path = path.parent
+        mothers.add(str(path))
+    return mothers
+
+
 def daemon_pids_for_serve_path(serve_path: Path) -> list[int]:
-    """按服务目录匹配 daemon (并行母体: 一 daemon 服务一个母体目录).
-    先按 base-path 缩小, 再核对命令行末位服务路径, 防误伤同父目录其他母体/他仓 daemon
-    (旧实现只匹 base-path, 同父目录下其他对甚至其他项目的 daemon 都会被误杀)."""
-    base_path = serve_path.parent.resolve()
-    pattern = rf"git[ -]daemon.*--base-path={re.escape(str(base_path))}"
-    result = run(["pgrep", "-af", pattern])
+    """逐个核对 daemon 的精确 export 路径, 不按共同 base-path 杀进程.
+    多子模块 daemon 也能按任一登记母体识别, 不误伤同父目录的其他 daemon."""
+    result = run(["pgrep", "-af", "git[ -]daemon"])
     if result.returncode not in (0, 1):
         return []
     pids: list[int] = []
@@ -921,12 +943,7 @@ def daemon_pids_for_serve_path(serve_path: Path) -> list[int]:
         command = fields[1] if len(fields) > 1 else ""
         if pid == os.getpid() or "pgrep" in command:
             continue
-        serve = command.strip().rsplit(None, 1)[-1].strip("'\"") if command.strip() else ""
-        try:
-            resolved = str(Path(serve).expanduser().resolve())
-        except OSError:
-            continue
-        if resolved == target:
+        if target in daemon_export_paths(pid, command):
             pids.append(pid)
     return pids
 
@@ -966,10 +983,16 @@ def reserve_port(address: str) -> tuple[socket.socket, int]:
     return reservation, reservation.getsockname()[1]
 
 
-def start_daemon(mother: Path) -> DaemonHandle:
-    """per-mother daemon: 服务目录 = 母体工作树 (对级写面限制随 config.worktree 生效),
-    base-path 仍 = 主仓父目录 (容器请求路径 = 母体目录名). 只听宿主回环 (P0-1)."""
-    base_path = mother.parent.resolve()
+def start_daemon(mother: Path, submodules: list[dict[str, Any]] | None = None) -> DaemonHandle:
+    """单仓保持原服务路径; 子模块模式精确导出各母体私有 gitdir.
+    对级写面限制随 config.worktree 生效, 只听宿主回环."""
+    submodules = submodules or []
+    base_path = daemon_base_path(mother, submodules)
+    exports = [str(mother.resolve()), *[item["mother_dir"] for item in submodules]]
+    if submodules:
+        # --strict-paths 只认真实 gitdir, 不认 linked worktree 的 .git 文件.
+        # 直接导出各私有 gitdir, 原生 updateInstead 仍更新其母体, 且拒绝一切后代仓库.
+        exports = [str(mother_git_dir(Path(path))) for path in exports]
     last_error = ""
     for _ in range(5):
         try:
@@ -982,7 +1005,7 @@ def start_daemon(mother: Path) -> DaemonHandle:
         command = [
             "git", "daemon", "--enable=receive-pack", f"--base-path={base_path}",
             "--listen=127.0.0.1", f"--port={port}", "--reuseaddr",
-            "--log-destination=none", str(mother.resolve()),
+            "--log-destination=none", *(["--strict-paths"] if submodules else []), *exports,
         ]
         try:
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -1188,10 +1211,147 @@ def enable_worktree_config(repo: Path) -> None:
         raise SwtError(3, "PARTIAL", f"开启 extensions.worktreeConfig 失败: {result.stderr.strip()}")
 
 
-def fixed_git_remote(mother: Path) -> str:
-    """容器内恒定 remote (P0-1): 走容器内转发器, 与 daemon 端口/宿主网络脱钩;
-    路径段 = 母体目录名 (per-mother daemon 服务母体目录)."""
-    return f"git://127.0.0.1:{GIT_CONTAINER_PORT}/{mother.name}"
+def mother_git_dir(mother: Path) -> Path:
+    result = run(["git", "-C", str(mother), "rev-parse", "--absolute-git-dir"])
+    if result.returncode != 0:
+        raise PreconditionError(f"母体 Git 目录不可读: {mother}")
+    return Path(result.stdout.strip()).resolve()
+
+
+def daemon_base_path(mother: Path, submodules: list[dict[str, Any]], repo: Path | None = None) -> Path:
+    if not submodules:
+        return mother.parent
+    return Path(os.path.commonpath([str(repo or resolve_repo(str(mother))), *[
+        item["repo"] for item in submodules
+    ]]))
+
+
+def fixed_git_remote(mother: Path, base_path: Path | None = None, *, git_dir: bool = False) -> str:
+    """恒定 socket 桥地址; 多母体只开放精确 gitdir, 单仓保持原路径."""
+    relative = (mother_git_dir(mother) if git_dir else mother).relative_to(base_path or mother.parent).as_posix()
+    return f"git://127.0.0.1:{GIT_CONTAINER_PORT}/{relative}"
+
+
+def submodule_mother_matches(item: dict[str, Any]) -> bool:
+    mother = Path(item["mother_dir"])
+    top = run(["git", "-C", str(mother), "rev-parse", "--show-toplevel"])
+    branch = run(["git", "-C", str(mother), "symbolic-ref", "--quiet", "--short", "HEAD"])
+    try:
+        return (top.returncode == 0 and Path(top.stdout.strip()).resolve() == mother
+                and branch.returncode == 0 and branch.stdout.strip() == item["branch"]
+                and resolve_repo(str(mother)) == Path(item["repo"]))
+    except SwtError:
+        return False
+
+
+def resolve_submodules(repo: Path, source: str, mappings: list[list[str]]) -> list[dict[str, Any]]:
+    """只认父仓版本中直接登记的 gitlink; 母体由用户提供, 不猜 URL 或创建分支."""
+    if not mappings:
+        return []
+    declared = run(["git", "-C", str(repo), "config", "--null", "--blob", f"{source}:.gitmodules",
+                    "--get-regexp", r"^submodule\..*\.path$"])
+    if declared.returncode != 0:
+        raise PreconditionError("目标主仓版本没有可读取的 .gitmodules 子模块登记")
+    names = {}
+    for entry in declared.stdout.split("\0"):
+        if "\n" in entry:
+            key, path = entry.split("\n", 1)
+            if path in names:
+                raise PreconditionError(f".gitmodules 重复子模块路径: {path}")
+            names[path] = key[len("submodule."):-len(".path")]
+    result: list[dict[str, Any]] = []
+    for path, raw_mother in mappings:
+        if (not path or path.startswith("/") or Path(path).as_posix() != path
+                or ".." in Path(path).parts or any(ord(c) < 32 or ord(c) == 127 for c in path)):
+            raise PreconditionError(f"子模块路径非法: {path!r}")
+        tree = run(["git", "-C", str(repo), "ls-tree", "-z", source, "--", path])
+        rows = [row for row in tree.stdout.split("\0") if row]
+        if (path not in names or tree.returncode != 0 or len(rows) != 1
+                or not rows[0].startswith("160000 commit ") or rows[0].partition("\t")[2] != path):
+            raise PreconditionError(f"不是主仓直接登记的 Git 子模块: {path}")
+        mother = Path(raw_mother).expanduser().resolve()
+        branch = run(["git", "-C", str(mother), "symbolic-ref", "--quiet", "--short", "HEAD"])
+        if branch.returncode != 0 or not branch.stdout.strip():
+            raise PreconditionError(f"子模块母体不存在或未检出分支: {mother}")
+        item = {"path": path, "name": names[path], "repo": str(resolve_repo(str(mother))),
+                "mother_dir": str(mother), "branch": branch.stdout.strip()}
+        if not submodule_mother_matches(item):
+            raise PreconditionError(f"子模块母体不是所指定的工作树根目录: {mother}")
+        status = run(["git", "-C", str(mother), "status", "--porcelain", "--untracked-files=all"])
+        if status.returncode != 0 or status.stdout:
+            raise PreconditionError(f"子模块母体不干净或无法检查: {mother}")
+        if any(old["path"] == path or old["mother_dir"] == str(mother) for old in result):
+            raise PreconditionError(f"重复的子模块路径或母体: {path}, {mother}")
+        validate_submodule_config(item)
+        result.append(item)
+    return sorted(result, key=lambda item: item["path"])
+
+
+def submodule_fingerprint(submodules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**item, "ref-tip": host_branch_head(Path(item["mother_dir"]), item["branch"]),
+             "config": config_fingerprint(Path(item["repo"]), Path(item["mother_dir"]))}
+            for item in submodules]
+
+
+def validate_submodule_config(item: dict[str, Any]) -> None:
+    repo, mother = Path(item["repo"]), Path(item["mother_dir"])
+    if legacy_pair_branches(repo):
+        raise PreconditionError(f"子模块仓仍有旧形态配置, 不自动迁移: {mother}")
+    if git_values(repo, "uploadpack.hideRefs") or worktree_config_values(mother, "uploadpack.hideRefs"):
+        raise PreconditionError(f"子模块母体已有 uploadpack.hideRefs, 不自动删除, 请人工确认配置: {mother}")
+    validate_config_before_resources(repo, mother,
+                                     {**expected_repo_config(), **expected_pair_config(item["branch"])})
+
+
+def configure_submodules(submodules: list[dict[str, Any]]) -> None:
+    # 先核对全部附加母体, 不因后一个冲突而改动前一个的配置.
+    for item in submodules:
+        if not submodule_mother_matches(item):
+            raise PreconditionError(f"子模块母体/分支与创建记录不同: {item['mother_dir']}")
+        validate_submodule_config(item)
+    for item in submodules:
+        configure_repo(Path(item["repo"]), Path(item["mother_dir"]), item["branch"])
+        place_daemon_export_ok(Path(item["mother_dir"]))
+
+
+def assert_mothers_available(repo: Path, branch: str, records_root: Path, runtime_file: Path,
+                             mother: Path, submodules: list[dict[str, Any]], name: str) -> None:
+    """跨主仓/子模块角色查独占; 损坏记录不当作空闲. CLI birth 全局锁保护检查到登记."""
+    wanted = {str(mother), *[item["mother_dir"] for item in submodules]}
+    if len(wanted) != len(submodules) + 1:
+        raise PreconditionError("同一母体不能重复登记为主仓或子模块")
+    own = load_runtime(runtime_file) or {}
+    retired_names: set[str] = set()
+    active_names: set[str] = set()
+    for path in runtime_json_files(records_root):
+        data = load_runtime(path)
+        records = data.get("containers", [])
+        if not isinstance(records, list) or any(not isinstance(item, dict) for item in records):
+            raise PreconditionError(f"runtime 容器清单不可读, 无法检查母体占用: {path}")
+        retired_names.update(item["name"] for item in records if item.get("retired") and item.get("name"))
+        active_names.update(item["name"] for item in records if not item.get("retired") and item.get("name"))
+        if (path == runtime_file or data.get("stage") == "idle"
+                or (records and all(item.get("retired") for item in records))):
+            continue
+        _, directory = runtime_mother(data)
+        claimed = {str(directory), *[item["mother_dir"] for item in data.get("submodules", [])]}
+        overlap = wanted & claimed
+        if overlap:
+            raise PreconditionError(f"母体已被未终结容器占用: {sorted(overlap)[0]}; 请先 terminate 原容器")
+    # 无 runtime 的现存主仓容器也不能被附加母体抢占, 包括已停止的容器.
+    identities = {(str(repo), branch): str(mother)}
+    identities.update({(item["repo"], item["branch"]): item["mother_dir"] for item in submodules})
+    for row in podman_json(["podman", "ps", "-a", "--filter", "label=sandbox-worktree.repo", "--format", "json"]):
+        if podman_row_name(row) in retired_names - active_names:
+            continue
+        labels = row.get("Labels") or {}
+        key = (labels.get("sandbox-worktree.repo"), labels.get("sandbox-worktree.mother") or labels.get("sandbox-worktree.branch"))
+        try:
+            claimed = set(json.loads(labels.get("sandbox-worktree.mothers", "[]")))
+        except (ValueError, TypeError):
+            raise PreconditionError(f"容器母体登记不可读: {podman_row_name(row)}") from None
+        if (key in identities or wanted & claimed) and not (podman_row_name(row) == name and own.get("containers")):
+            raise PreconditionError(f"母体已有容器 {podman_row_name(row)}")
 
 
 def container_git_forward_up(name: str) -> bool:
@@ -3326,6 +3486,10 @@ def create_and_start_container(args: argparse.Namespace, repo: Path, image: dict
         f"sandbox-worktree.repo={repo.resolve()}", f"sandbox-worktree.mother={branch}",
         f"sandbox-worktree.name={name}", f"sandbox-worktree.branch={branch}",
     ]
+    if runtime.get("submodules"):
+        labels.append("sandbox-worktree.mothers=" + canonical_json([
+            runtime["mother_dir"], *[item["mother_dir"] for item in runtime["submodules"]],
+        ]))
     template_meta = runtime.get("agent-template")
     if isinstance(template_meta, dict):
         labels.extend([f"{CONTAINER_LABEL}={CONTRACT}",
@@ -3560,9 +3724,10 @@ def clone_commit_relation(key: Path, port: int, clone_dir: str, host_head: str, 
     return "容器检出提交与宿主分支不同"
 
 
-def verify_container_clone(key: Path, port: int, branch: str, remote: str, head: str) -> None:
+def verify_container_clone(key: Path, port: int, branch: str, remote: str, head: str,
+                           clone_dir: str | None = None) -> None:
     """精确核对目标 ref 与检出事实. 不合格只报告, 不删除/不重克隆既有检出."""
-    clone_dir = f"{CLONE_DIR_ROOT}/{branch}"
+    clone_dir = clone_dir or f"{CLONE_DIR_ROOT}/{branch}"
     result = ssh_command(key, port, clone_probe_command(clone_dir, branch), timeout=30)
     if result.returncode != 0:
         raise SwtError(3, "PARTIAL", f"容器检出核对失败, 原样保留: {result.stderr.strip()}")
@@ -3607,14 +3772,17 @@ def verify_container_clone(key: Path, port: int, branch: str, remote: str, head:
         raise mismatch(clone_commit_relation(key, port, clone_dir, head, probe.get("local", "")))
 
 
-def assert_container_clone(container: dict[str, Any], key: Path, branch: str, remote: str, mother: Path) -> None:
-    """首个 clone 或中断后重入. 既有检出只在核对通过时复用, 未知/脏/提交不符一律保留并报错."""
+def assert_container_clone(container: dict[str, Any], key: Path, branch: str, remote: str, mother: Path,
+                           clone_dir: str | None = None) -> None:
+    """首个 clone 或中断后重入. 子模块允许父仓 clone 生成的空目录, 不删除已有数据."""
     port = int(container["port"])
-    clone_dir = f"{CLONE_DIR_ROOT}/{branch}"
+    empty = (f" && ! {{ [ ! -L {shlex.quote(clone_dir)} ] && [ -d {shlex.quote(clone_dir)} ] && "
+             f"[ -z \"$(ls -A {shlex.quote(clone_dir)})\" ]; }}") if clone_dir else ""
+    clone_dir = clone_dir or f"{CLONE_DIR_ROOT}/{branch}"
     head = host_branch_head(mother, branch)
     presence = ssh_command(
         key, port,
-        f"if [ -e {shlex.quote(clone_dir)} ]; then echo present; else echo absent; fi",
+        f"if [ -e {shlex.quote(clone_dir)} ]{empty}; then echo present; else echo absent; fi",
     )
     state = presence.stdout.strip()
     if presence.returncode != 0:
@@ -3629,7 +3797,7 @@ def assert_container_clone(container: dict[str, Any], key: Path, branch: str, re
             raise SwtError(3, "PARTIAL", f"容器 clone 失败: {cloned.stderr.strip()}")
     elif state != "present":
         raise SwtError(3, "PARTIAL", f"容器检出路径状态不可读: {state!r}")
-    verify_container_clone(key, port, branch, remote, head)
+    verify_container_clone(key, port, branch, remote, head, clone_dir)
 
 
 def birth_display_gate_reentry(
@@ -3832,6 +4000,20 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
     if runtime_existing is not None and runtime_existing.get("stage") == "idle":
         # 上次已彻底终结 (容器空/daemon 灭): 视为全新 birth, runtime 由后续流程重建覆盖.
         runtime_existing = None
+    mappings = getattr(args, "submodule", [])
+    frozen_submodules = (runtime_existing or {}).get("submodules", [])
+    if runtime_existing and not mappings:
+        mappings = [[item["path"], item["mother_dir"]] for item in frozen_submodules]
+    source = f"refs/heads/{branch}" if ref_tip(repo, branch) else (args.base or default_branch(repo))
+    submodules = resolve_submodules(repo, source, mappings)
+    base_path = daemon_base_path(identity_mother, submodules, repo)
+    for item in submodules:
+        item["remote"] = fixed_git_remote(Path(item["mother_dir"]), base_path, git_dir=True)
+        item["clone_dir"] = f"{CLONE_DIR_ROOT}/{branch}/{item['path']}"
+    if runtime_existing and submodules != frozen_submodules:
+        raise PreconditionError("同一次创建的子模块映射/母体分支已固定, 不允许重入更换")
+    assert_mothers_available(repo, branch, records_root, runtime_file, identity_mother,
+                             submodules, args.name or container_default_name(branch))
     try:
         allow_reasons = network_maintenance.normalize_entries(getattr(args, "allow_entry", []))
     except network_maintenance.NetworkError as exc:
@@ -3847,6 +4029,9 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
     elif runtime_existing:
         allow_reasons = runtime_existing.get("network", {}).get("allow-reasons")
     if runtime_existing is None:
+        for item in submodules:
+            if daemon_pids_for_serve_path(Path(item["mother_dir"])):
+                raise PreconditionError(f"子模块母体已有 daemon: {item['mother_dir']}")
         # 本对残留检查 (并行母体: 只看本对母体目录, 其他对的 daemon 是并存常态);
         # 旧形态主仓路径 daemon 不在此拦 — 由下方迁移统一重摆.
         active_daemons = daemon_pids_for_serve_path(identity_mother)
@@ -3876,6 +4061,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         if runtime_existing.get("containers"):
             template_call(agent_templates.target, runtime_existing, args.name)
         if runtime_existing.get("stage") == "born":
+            configure_submodules(submodules)
             configure_repo(repo, Path(runtime_existing["mother_dir"]).resolve(), branch)
             runtime_existing["config"] = {"swt-form": True}
             atomic_write_json(runtime_file, runtime_existing)
@@ -3943,6 +4129,11 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
     identity = runtime_file.stem
     # 收据绑定当前外部状态; 用户本次填写的网络答案本身不应使上一张票据失效.
     fingerprint = decision_fingerprint(repo, branch, mother_dir, image)
+    if submodules:
+        fingerprint["submodules"] = submodule_fingerprint(submodules)
+        fingerprint["submodule-gitlinks"] = run([
+            "git", "-C", str(repo), "ls-tree", source, "--", *[item["path"] for item in submodules],
+        ]).stdout
     # 整个候选清单摘要参与收据: 首次选择不造成票据漂移, 任一模板变更会废票.
     fingerprint["agent-template-options"] = template_options
     pending: list[tuple[str, str, list[str]]] = []
@@ -4085,38 +4276,48 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         daemon_record = runtime.get("daemon")
         if runtime.get("stage") in {"mother", "config"}:
             place_daemon_export_ok(mother_dir)
+            configure_submodules(submodules)
             configure_repo(repo, mother_dir, branch)
             runtime["config"] = {"swt-form": True}
-            daemon = start_daemon(mother_dir)
+            daemon = start_daemon(mother_dir, submodules) if submodules else start_daemon(mother_dir)
             daemon_record = {"pid": daemon.process.pid, "addr": daemon.address, "port": daemon.port,
                              "base-path": str(daemon.base_path), "orphan": False}
             runtime["daemon"] = daemon_record
             runtime["stage"] = "daemon"
             atomic_write_json(runtime_file, runtime)
         else:
+            configure_submodules(submodules)
             configure_repo(repo, mother_dir, branch)
             runtime["config"] = {"swt-form": True}
             atomic_write_json(runtime_file, runtime)
         if not isinstance(daemon_record, dict) or not process_alive(daemon_record.get("pid")):
             raise PreconditionError("已有 PARTIAL runtime 但 daemon 不存活, 请人工恢复该新建对的 daemon")
     else:
-        expected = {**expected_repo_config(), **expected_pair_config(branch)}
-        validate_config_before_resources(repo, mother_dir, expected)
-        if mother_dir is None:
-            mother_dir = create_mother_worktree(repo, branch, args.base)
-        elif not mother_dir.is_dir():
-            raise PreconditionError(f"母体目录不存在: {mother_dir}")
-        runtime = {
-            "schema": SCHEMA, "repo": str(repo.resolve()), "mother": {"branch": branch, "dir": str(mother_dir)},
-            "mother_branch": branch, "mother_dir": str(mother_dir), "stage": "mother",
-            "config": {"swt-form": False}, "daemon": None, "containers": [], "image": image,
-            "network": network_input, "agent-template": fixed_meta,
-            "host-session-id": fixed_meta.get("host-session-id", ""),
-        }
-        atomic_write_json(runtime_file, runtime)
+        # lazy-code: 创建低频, 只串行检查占用到登记母体, 镜像/容器/初始化不持全局锁.
+        with acquire_lock(repo, records_root, all_mothers=True):
+            assert_mothers_available(repo, branch, records_root, runtime_file, identity_mother, submodules, args.name)
+            expected = {**expected_repo_config(), **expected_pair_config(branch)}
+            validate_config_before_resources(repo, mother_dir, expected)
+            for item in submodules:
+                validate_submodule_config(item)
+            if mother_dir is None:
+                mother_dir = create_mother_worktree(repo, branch, args.base)
+            elif not mother_dir.is_dir():
+                raise PreconditionError(f"母体目录不存在: {mother_dir}")
+            runtime = {
+                "schema": SCHEMA, "repo": str(repo.resolve()), "mother": {"branch": branch, "dir": str(mother_dir)},
+                "mother_branch": branch, "mother_dir": str(mother_dir), "stage": "mother",
+                "config": {"swt-form": False}, "daemon": None, "containers": [], "image": image,
+                "network": network_input, "agent-template": fixed_meta,
+                "host-session-id": fixed_meta.get("host-session-id", ""),
+            }
+            if submodules:
+                runtime["submodules"] = submodules
+            atomic_write_json(runtime_file, runtime)
         try:
             place_daemon_export_ok(mother_dir)
             try:
+                configure_submodules(submodules)
                 configure_repo(repo, mother_dir, branch)
             except SwtError as exc:
                 raise SwtError(3, "PARTIAL", f"config 写入/校验失败, 母体和 runtime 已建立: {exc.message}") from exc
@@ -4124,7 +4325,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
             runtime["stage"] = "config"
             atomic_write_json(runtime_file, runtime)
             # 本流程不迁移旧对. 前置已拒绝已有 daemon, 此处只起本次新 daemon.
-            daemon = start_daemon(mother_dir)
+            daemon = start_daemon(mother_dir, submodules) if submodules else start_daemon(mother_dir)
             daemon_record = {"pid": daemon.process.pid, "addr": daemon.address, "port": daemon.port, "base-path": str(daemon.base_path), "orphan": False}
             runtime["daemon"] = daemon_record
             runtime["stage"] = "daemon"
@@ -4209,8 +4410,10 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         # 新模板容器不复制任何主机 OAuth, 只使用已绑定快照的客户端 Key.
         ensure_agent_prompt_parents(container["name"])
         ensure_container_git_forward(container["name"])
-        remote = fixed_git_remote(mother_dir)
+        remote = fixed_git_remote(mother_dir, base_path, git_dir=bool(submodules))
         container["record"]["remote"] = remote
+        if submodules:
+            container["record"]["submodules"] = submodules
         atomic_write_json(runtime_file, runtime)
         wait_for_ssh(key, container["port"])
         # SSH 首次可用就加入宿主 Herdr, 不等 clone/客户端初始化或最终交付.
@@ -4219,6 +4422,23 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         if not container["record"].get("clone-ready"):
             assert_container_clone(container, key, branch, remote, mother_dir)
             container["record"]["clone-ready"] = True
+            upsert_container_record(runtime, container["record"], runtime_file)
+        for item in submodules:
+            ready = container["record"].setdefault("submodules-ready", [])
+            if item["path"] in ready:
+                continue
+            assert_container_clone(container, key, item["branch"], item["remote"],
+                                   Path(item["mother_dir"]), item["clone_dir"])
+            parent = shlex.quote(f"{CLONE_DIR_ROOT}/{branch}")
+            for command in (
+                f"git -C {parent} config {shlex.quote('submodule.' + item['name'] + '.url')} {shlex.quote(item['remote'])}",
+                f"git -C {parent} config {shlex.quote('submodule.' + item['name'] + '.active')} true",
+                f"git -C {parent} submodule absorbgitdirs -- {shlex.quote(item['path'])}",
+            ):
+                result = ssh_command(key, container["port"], command, timeout=30)
+                if result.returncode != 0:
+                    raise SwtError(3, "PARTIAL", f"子模块登记失败, 保留检出后重跑 birth: {result.stderr.strip()}")
+            ready.append(item["path"])
             upsert_container_record(runtime, container["record"], runtime_file)
         # agy 凭据副本与模板初始化相互独立 (R4): 先注入, 失败即 PARTIAL 可重入.
         inject_agy_for_birth(runtime, runtime_file, container, image_ref)
@@ -4291,6 +4511,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         command.add_argument("--records-root", type=Path, default=Path.home() / ".agents" / "sandbox-worktree")
     subparsers.choices["birth"].add_argument("--branch")
     subparsers.choices["birth"].add_argument("--base")
+    subparsers.choices["birth"].add_argument("--submodule", action="append", nargs=2, default=[],
+                                            metavar=("PATH", "MOTHER"), help="显式接入已登记子模块及其宿主母体, 可重复")
     subparsers.choices["birth"].add_argument("--name")
     subparsers.choices["birth"].add_argument("--mode", choices=("whitelist", "blacklist"))
     subparsers.choices["birth"].add_argument("--allow", action="append", default=[])
@@ -4385,6 +4607,15 @@ def podman_json(command: list[str]) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)]
 
 
+def submodule_clone_guard(record: dict[str, Any], clone_dir: str) -> str:
+    if not record.get("path"):
+        return ""
+    directory = shlex.quote(clone_dir)
+    return (f'test "$(git -C {directory} rev-parse --show-toplevel)" = {directory} && '
+            f'test "$(git -C {directory} symbolic-ref --quiet --short HEAD)" = '
+            f'{shlex.quote(record["branch"])} && ')
+
+
 def ssh_container_git_status(
     runtime_record: dict[str, Any],
     ssh_port: int,
@@ -4401,7 +4632,8 @@ def ssh_container_git_status(
     comparison = shlex.quote(mother_tip) if mother_tip else shlex.quote(f"origin/{branch or 'main'}")
     try:
         status_result = run(
-            [*base, f"git -C {shlex.quote(clone_dir)} status --porcelain=v1"],
+            [*base, submodule_clone_guard(runtime_record, clone_dir)
+             + f"git -C {shlex.quote(clone_dir)} status --porcelain=v1"],
             timeout=3,
         )
         if status_result.returncode != 0:
@@ -4481,7 +4713,8 @@ def podman_container_state(
     for runtime in runtimes:
         for record in (runtime or {}).get("containers", []):
             if isinstance(record, dict):
-                records.append(record)
+                records.append({**record, **({"submodules": runtime["submodules"]}
+                                            if runtime.get("submodules") else {})})
 
     def lookup(name: str, podman_id: str) -> dict[str, Any]:
         for record in records:
@@ -4545,6 +4778,18 @@ def podman_container_state(
             ssh_dirty = ssh_container_git_status(retired_record, ssh_port, branch, mother_tip)
             if ssh_dirty is not None:
                 dirty = ssh_dirty
+        submodule_states = []
+        for item in retired_record.get("submodules", []):
+            checked = None
+            if ssh_port is not None and submodule_mother_matches(item):
+                tip = ref_tip(Path(item["repo"]), item["branch"])
+                if tip:
+                    checked = ssh_container_git_status({**retired_record, **item}, ssh_port, item["branch"], tip)
+            submodule_states.append({**item, "dirty": checked or {
+                "uncommitted": None, "unpushed": None, "relation": None, "reachable": False,
+            }})
+        if submodule_states:
+            dirty["submodules"] = submodule_states
         network_ip = retired_record.get("network-ip")
         if not isinstance(network_ip, str):
             try:
@@ -4571,6 +4816,7 @@ def podman_container_state(
                 "image-digest": image_digest,
                 "retired": bool(retired_record.get("retired", False)),
                 "dirty": dirty,
+                **({"submodules": submodule_states} if submodule_states else {}),
             }
         )
     return containers
@@ -4641,6 +4887,7 @@ def terminate_dirty(dirty: dict[str, Any]) -> bool:
         dirty.get("uncommitted", 0)
         or dirty.get("unpushed", 0)
         or dirty.get("relation") in {"ahead", "diverged"}
+        or any(terminate_dirty(item.get("dirty", {})) for item in dirty.get("submodules", []))
     )
 
 
@@ -4652,6 +4899,8 @@ def dirty_explanation(dirty: dict[str, Any]) -> str:
         f"ahead={dirty.get('unpushed', 0)} "
         f"behind={dirty.get('behind', 0)} "
         f"relation={dirty.get('relation') or 'unknown'}"
+        + "".join(f"; {item['path']}: {dirty_explanation(item['dirty'])}"
+                  for item in dirty.get("submodules", []))
     )
 
 
@@ -4963,6 +5212,8 @@ def daemon_state(mother: Path | None, repo: Path, runtime: dict[str, Any] | None
     serve_candidates: set[str] = set()
     if mother is not None:
         serve_candidates.add(str(mother.resolve()))
+    if runtime:
+        serve_candidates.update(item["mother_dir"] for item in runtime.get("submodules", []))
     if pair_is_legacy_form(repo, mother, branch):
         serve_candidates.add(str(repo.resolve()))
     processes: list[tuple[int, str]] = []
@@ -4979,12 +5230,7 @@ def daemon_state(mother: Path | None, repo: Path, runtime: dict[str, Any] | None
             command = fields[1] if len(fields) > 1 else ""
             if pid_value == os.getpid() or "pgrep" in command:
                 continue
-            serve = command.strip().rsplit(None, 1)[-1].strip("'\"") if command.strip() else ""
-            try:
-                serve_resolved = str(Path(serve).expanduser().resolve())
-            except OSError:
-                continue
-            if serve_resolved in serve_candidates:
+            if daemon_export_paths(pid_value, command) & serve_candidates:
                 processes.append((pid_value, command))
     pid = recorded.get("pid") if recorded else None
     alive = False
@@ -5034,6 +5280,8 @@ def resume_decision_fingerprint(
 ) -> dict[str, Any]:
     branch, mother = runtime_mother(runtime)
     fingerprint = decision_fingerprint_base(repo, branch, mother)
+    if runtime.get("submodules"):
+        fingerprint["submodules"] = submodule_fingerprint(runtime["submodules"])
     fingerprint.update({
         "config-swt-form": pair_config_matches(repo, mother, branch),
         "containers": [
@@ -5149,7 +5397,8 @@ def resume_git_ready(record: dict[str, Any], remote: str) -> bool:
     clone_dir = record.get("clone_dir") or record.get("clone-dir") or f"/home/bolo/Workspace/{record.get('branch')}"
     probe = ssh_command(
         Path(key_value), port,
-        f"git -C {shlex.quote(str(clone_dir))} remote get-url origin && git ls-remote {shlex.quote(remote)}",
+        submodule_clone_guard(record, str(clone_dir))
+        + f"git -C {shlex.quote(str(clone_dir))} remote get-url origin && git ls-remote {shlex.quote(remote)}",
         timeout=8,
     )
     if probe.returncode != 0:
@@ -5270,11 +5519,12 @@ def resume_probe(record: dict[str, Any], remote: str) -> None:
     clone_dir = record.get("clone_dir") or record.get("clone-dir") or f"/home/bolo/Workspace/{record.get('branch')}"
     set_remote = ssh_command(
         key, port,
-        f"git -C {shlex.quote(str(clone_dir))} remote set-url origin {shlex.quote(remote)}",
+        submodule_clone_guard(record, str(clone_dir))
+        + f"git -C {shlex.quote(str(clone_dir))} remote set-url origin {shlex.quote(remote)}",
         timeout=10,
     )
     if set_remote.returncode != 0:
-        raise SwtError(3, "PARTIAL", f"容器 remote 更新失败: {set_remote.stderr.strip()}")
+        raise SwtError(3, "PARTIAL", f"容器 remote 更新失败 ({clone_dir}), 检出/分支与记录不符或无法修改, 已保留现场: {set_remote.stderr.strip()}")
     fetched = ssh_command(
         key, port,
         f"git -C {shlex.quote(str(clone_dir))} fetch --quiet origin",
@@ -5296,6 +5546,11 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
     except network_maintenance.NetworkError as exc:
         raise PreconditionError(str(exc)) from exc
     branch, mother_dir = runtime_mother(runtime)
+    submodules = runtime.get("submodules", [])
+    for item in submodules:
+        if not submodule_mother_matches(item):
+            raise PreconditionError(f"子模块母体/分支与创建记录不同: {item['mother_dir']}")
+        validate_submodule_config(item)
     if not branch:
         raise PreconditionError("runtime 缺少授权母体分支, 请先人工恢复或 terminate")
     if mother_dir is None:
@@ -5336,10 +5591,13 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
         not resume_daemon_stale(daemon_observed, runtime)
         and git_bridge_ready(runtime)
         and pair_config_matches(repo, mother_dir, branch)
+        and all(pair_config_matches(Path(item["repo"]), Path(item["mother_dir"]), item["branch"])
+                for item in submodules)
     )
     network_ready, _network_output = resume_network_status(runtime, target)
-    pair_remote = fixed_git_remote(mother_dir)
-    git_ready = resume_git_ready(target, pair_remote) if (
+    pair_remote = fixed_git_remote(mother_dir, daemon_base_path(mother_dir, submodules), git_dir=bool(submodules))
+    git_ready = (resume_git_ready(target, pair_remote)
+                 and all(resume_git_ready({**target, **item}, item["remote"]) for item in submodules)) if (
         target.get("state") == "running" and daemon_ready and network_ready
     ) else False
     active_observed = [item for item in candidates if not item.get("retired")]
@@ -5446,7 +5704,8 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
             migrate_legacy_pairs(repo, records_root, skip_daemon_for=mother_dir)
         elif legacy_pair_branches(repo):
             raise PreconditionError("新模板 resume 不迁移主仓旧形态, 请另行决定")
-        # 补齐本对写面保护, 同时清掉旧形态或旧迁移遗留的读面隐藏.
+        # 补齐所有登记仓的写面保护, 同时清掉遗留的读面隐藏.
+        configure_submodules(submodules)
         configure_repo(repo, mother_dir, branch)
         runtime["config"] = {"swt-form": True}
         atomic_write_json(runtime_file, runtime)
@@ -5465,7 +5724,7 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
         runtime["stage"] = "resume-container-started"
         upsert_container_record(runtime, record, runtime_file)
 
-        daemon = start_daemon(mother_dir)
+        daemon = start_daemon(mother_dir, submodules) if submodules else start_daemon(mother_dir)
         daemon_record = {
             "pid": daemon.process.pid, "addr": daemon.address, "port": daemon.port,
             "base-path": str(daemon.base_path), "orphan": False,
@@ -5505,9 +5764,11 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
             inject_auth_json(target_name)
         ensure_container_git_forward(target_name)
 
-        record["remote"] = fixed_git_remote(mother_dir)
+        record["remote"] = pair_remote
         record["ssh-port"] = container_ssh_port(target_name)
         resume_probe(record, record["remote"])
+        for item in submodules:
+            resume_probe({**record, **item}, item["remote"])
         ensure_herdr_machine(records_root, identity, runtime, runtime_file, record)
         runtime["stage"] = "born"
         runtime.pop("resume", None)
@@ -5642,6 +5903,12 @@ def mothers_states(
             "daemon": daemon_state(mother_dir, repo, data),
             "containers": pair_containers,
             "primary": path.stem == primary,
+            **({"submodules": [{**item,
+                **mother_state_from_runtime(Path(item["repo"]), {"mother": {
+                    "branch": item["branch"], "dir": item["mother_dir"],
+                }}),
+                "config": {"swt-form": pair_config_matches(Path(item["repo"]), Path(item["mother_dir"]), item["branch"])},
+            } for item in data["submodules"]]} if data.get("submodules") else {}),
         })
     return entries
 
@@ -5697,6 +5964,8 @@ def build_state(
         state["stage"] = runtime.get("stage")
         state["agent-template"] = runtime.get("agent-template")
         state["host-session-id"] = runtime.get("host-session-id")
+        if runtime.get("submodules"):
+            state["submodules"] = runtime["submodules"]
     state["mothers"] = mothers_states(
         repo, records_root, primary=runtime_file.stem if runtime_file else None,
     )
@@ -5989,6 +6258,8 @@ def list_sandbox(args: argparse.Namespace) -> int:
                 access_entries.append("agy 凭据副本: 未知 (旧记录无状态, 不代表未登录)")
             if record.get("clone_dir"):
                 access_entries.append(f"容器代码路径: {record['clone_dir']}")
+            for item in record.get("submodules", []):
+                access_entries.append(f"子模块 {item['path']}: {item['clone_dir']} -> 母体 {item['mother_dir']} ({item['branch']})")
             mother_meta = runtime.get("mother")
             mother_meta = mother_meta if isinstance(mother_meta, dict) else {}
             if mother_dir := (runtime.get("mother_dir") or mother_meta.get("dir")):
@@ -6270,12 +6541,24 @@ class NetworkHost:
         base[1:1] = ["-o", "IdentitiesOnly=yes"]
         ssh = self.command([*base, "true"])
         yield "ssh", {"status": "通过" if ssh.returncode == 0 else "失败", "returncode": ssh.returncode}
-        remote = fixed_git_remote(Path(target.pair["mother"]["dir"]))
+        mother = Path(target.pair["mother"]["dir"])
+        submodules = target.runtime.get("submodules", [])
+        remote = fixed_git_remote(mother, daemon_base_path(mother, submodules), git_dir=bool(submodules))
         if target.record.get("remote") != remote:
             raise network_maintenance.NetworkError("记录不是本对固定 Git 桥, 不访问真远端", 3)
         git = self.command([*base, "git ls-remote " + shlex.quote(remote)])
+        for item in submodules:
+            if not submodule_mother_matches(item):
+                raise network_maintenance.NetworkError(f"子模块母体/分支与记录不符: {item['path']}", 3)
+            expected = fixed_git_remote(Path(item["mother_dir"]), daemon_base_path(mother, submodules), git_dir=True)
+            if item["remote"] != expected:
+                raise network_maintenance.NetworkError(f"子模块记录不是本对固定 Git 桥: {item['path']}", 3)
+            checked = self.command([*base, submodule_clone_guard(item, item["clone_dir"])
+                                    + "git ls-remote " + shlex.quote(expected)])
+            if checked.returncode != 0:
+                git = checked
         yield "git", {"status": "通过" if git.returncode == 0 else "失败", "returncode": git.returncode,
-                      "detail": "仅查询本对本地桥, 未 fetch/改 remote/访问真远端"}
+                      "detail": "仅查询本对全部登记仓本地桥, 未 fetch/改 remote/访问真远端"}
 
     def stopped_rules_absent(self, target, change):
         self.revalidate(target)
@@ -6380,19 +6663,34 @@ def consume_receipt(
     return False
 
 
-def acquire_lock(repo: Path, records_root: Path) -> Any:
+def acquire_lock(repo: Path, records_root: Path, *, all_mothers: bool = False) -> Any:
     # 仓级锁: 跨对资源 (主仓 config 迁移等) 共享一把, 文件名与旧 scheme identity 同构造
-    path = (records_root.expanduser().resolve() / "runtime" / f"{repo_scope_identity(repo)}.lock")
+    path = (Path(tempfile.gettempdir()) / f"swt-birth-mothers-{os.getuid()}.lock" if all_mothers
+            else records_root.expanduser().resolve() / "runtime" / f"{repo_scope_identity(repo)}.lock")
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle = path.open("a+", encoding="utf-8")
-    try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        handle.seek(0)
-        holder = handle.read().strip()
-        handle.close()
-        detail = f"LOCKED 当前主仓已有变更操作{f' (pid={holder})' if holder else ''}"
-        raise PreconditionError(detail) from exc
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    handle = os.fdopen(fd, "r+", encoding="utf-8")
+    deadline = time.monotonic() + 10 if all_mothers else 0
+    announced = False
+    while True:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError as exc:
+            if all_mothers and time.monotonic() < deadline:
+                if not announced:
+                    print("[SWT] 本机正在登记母体, 等待短段占用锁 (最多 10 秒)", file=sys.stderr)
+                    announced = True
+                time.sleep(0.1)
+                continue
+            handle.seek(0)
+            holder = handle.read().strip()
+            handle.close()
+            scope = "本机母体登记等待超时, 请重试 birth" if all_mothers else "当前主仓已有变更操作"
+            raise PreconditionError(f"LOCKED {scope}{f' (pid={holder})' if holder else ''}") from exc
+        except BaseException:
+            handle.close()
+            raise
     handle.seek(0)
     handle.truncate()
     handle.write(str(os.getpid()))

@@ -37,7 +37,7 @@ mock env) 与纯函数归快层.
 
 | 改动面 | 必跑 | 层级 |
 | --- | --- | --- |
-| `scripts/swt.py` (birth/resume/status/terminate/network) | test_swt_m12.py + test_swt_llm_select_mount.py + test_swt_network_update.py + test_swt_network_e2e.py + test_swt_herdr.py + test_swt_novnc_access.py | e2e + 快层 |
+| `scripts/swt.py` (birth/resume/status/terminate/network) | test_swt_m12.py + test_swt_clone_verify.py + test_swt_submodules.py + test_swt_llm_select_mount.py + test_swt_network_update.py + test_swt_network_e2e.py + test_swt_herdr.py + test_swt_novnc_access.py | e2e + 快层 |
 | `scripts/herdr_machine.py` (宿主 Herdr 自动接线/回收) | test_swt_herdr.py | 快层, HOME/XDG_STATE_HOME 隔离, 真实 OpenSSH 配置解析与 Herdr list/remove |
 | `scripts/env_docs.py` (生成节/host 回信会话) | test_env_docs.py + test_swt_stage_env.py + test_swt_herdr.py | 快层 |
 | `scripts/net-firewall.py` (nft 黑/白名单/空间写锁) | test_swt_m04.py + test_swt_network_update.py + test_swt_network_e2e.py | e2e + 快层 |
@@ -63,6 +63,12 @@ mock env) 与纯函数归快层.
 - e2e 仅创建独立 pasta 容器/本地 Git 桥/私有 DNS namespace, 逐个按自己的 ID 回收, 不清共享 rootless 桥表. 复用本地镜像, 不自动构建或拉取; birth 用已存在的契约 2 镜像和临时 skills/假模型 Key/本地模拟网关, 不读真实 Maven/模型凭据.
 - `--confcutdir=/tmp` 刻意绕过本目录旧 conftest 的全机新增卷/孤儿清理钩子, 不把同时运行的业务资源纳入测试清理. 新文件的 e2e 标记自带, 不依赖该钩子.
 - 公共文档的操作级检查/授权/报告另做定向执行/回放: `uv run python tests/fixtures/swt_maintenance_replay.py [证据JSON路径]`. 审批/工具链输入是固定场景, 不替代真实现场授权/构建验证. 证据见 `docs/changes/swt-maintenance-improvements/VALIDATION.md`. 不以关键词扫描冒充 agent 行为验证.
+
+## 子模块独立回归
+
+`uv run --with pytest python -m pytest --confcutdir=/tmp tests/test_swt_submodules.py -q -s`
+
+真实 CLI/Git/单容器多子模块, 使用临时 HOME/records-root/假模型网关, 复用已存在的本地 base 镜像 (默认 `localhost/sandbox-worktree/base:2026.12.03-1`), 不构建/拉取. 只清夹具容器 ID/进程, 不继承 `SwtBirthFixture` 的默认防火墙 clear, 不加载 conftest 全机卷清理. 原始仓库与 CLI 日志保留于输出的 `/tmp/swt-submodules-*`, 作为可复查证据. 默认 `tests/run` 仍加载旧 conftest, 不享有此隔离; 并行业务资源存在时务必使用上述 `--confcutdir=/tmp` 跑法, 不运行默认全机清理入口.
 
 ## m12 真容器前置条件 (E2E-ISSUE-02)
 

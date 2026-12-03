@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 管理宿主 Git worktree (母体) 与其克隆的 sandbox 容器绑定对. 容器只经本对 Git 桥快进推送母体分支 (读面开放主仓全部分支/标签, 不接触真远端, 落地有秒级延迟). 每母体至多一个未终结容器 (已停止也占额), 不同母体可并存. 你在宿主管生命周期与接入, 开发交容器内 pi; 母体仅作只读审阅/diff/不改跟踪文件的试跑 (跟踪文件变脏会拒容器 push).
 
+可在 birth 重复指定 `--submodule <仓内路径> <已准备的宿主母体目录>`, 把主仓直接登记的子模块接入同一个容器/daemon/Git 桥. 不递归发现, 不接入并排独立仓库; 每个子模块使用其母体当前分支的最新提交, 不要求与主仓同名. 父仓 gitlink 不同时由开发者确认提交, 创建时不改宿主父仓记录. 所有登记母体均独占, status/resume/terminate 逐仓核对; 任一仓未提交/未推回/无法检查都阻止直接终结. 详见 [birth.md](reference/birth.md).
+
 ## 调用与返回码
 
 面向 Linux 宿主 (rootless Podman/pasta, nftables, Git, Herdr). 脚本相对本 skill 目录解析, 用 `uv run python` 调用 (带 `--repo <主仓>` 防误指 skill 仓; 参数见 `--help`). `--branch` 填分支原文, 母体目录按 `use-worktree` skill 规则确定. 记录根默认 `~/.agents/sandbox-worktree/` (含凭据, 保持私有, 禁回显密钥). 与现场冲突时保留现场并报告, 不绕过脚本检查.
