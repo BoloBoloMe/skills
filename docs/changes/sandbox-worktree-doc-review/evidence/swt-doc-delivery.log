@@ -1,0 +1,26 @@
+test_comment_key_rejected (test_swt_m08_delivery.TestEnrollDeviceKey.test_comment_key_rejected) ... ok
+test_empty_key_rejected (test_swt_m08_delivery.TestEnrollDeviceKey.test_empty_key_rejected) ... ok
+test_exec_failure_raises_with_container_name (test_swt_m08_delivery.TestEnrollDeviceKey.test_exec_failure_raises_with_container_name) ... ok
+test_missing_pubkey_file_raises (test_swt_m08_delivery.TestEnrollDeviceKey.test_missing_pubkey_file_raises) ... ok
+test_multiline_key_rejected_before_exec (test_swt_m08_delivery.TestEnrollDeviceKey.test_multiline_key_rejected_before_exec) ... ok
+test_pubkey_file_dash_reads_stdin (test_swt_m08_delivery.TestEnrollDeviceKey.test_pubkey_file_dash_reads_stdin) ... ok
+test_single_field_key_rejected (test_swt_m08_delivery.TestEnrollDeviceKey.test_single_field_key_rejected) ... ok
+test_subcommand_registered (test_swt_m08_delivery.TestEnrollDeviceKey.test_subcommand_registered) ... ok
+test_valid_key_from_file_single_exec_with_stdin (test_swt_m08_delivery.TestEnrollDeviceKey.test_valid_key_from_file_single_exec_with_stdin) ... ok
+test_valid_key_from_stdin_by_default (test_swt_m08_delivery.TestEnrollDeviceKey.test_valid_key_from_stdin_by_default) ... ok
+test_absent_script_single_reason_line (test_swt_m08_delivery.TestHeadedDeliveryLines.test_absent_script_single_reason_line) ... ok
+test_no_lines_without_ssh_port (test_swt_m08_delivery.TestHeadedDeliveryLines.test_no_lines_without_ssh_port) ... ok
+test_template_and_preamble_with_lan (test_swt_m08_delivery.TestHeadedDeliveryLines.test_template_and_preamble_with_lan) ... ok
+test_unconfirmed_lan_reason_carries_assembled_template (test_swt_m08_delivery.TestHeadedDeliveryLines.test_unconfirmed_lan_reason_carries_assembled_template) ... ok
+test_all_delivery_call_sites_pass_headed_script (test_swt_m08_delivery.TestPrintDeliveryWiring.test_all_delivery_call_sites_pass_headed_script)
+ISSUE-07 接缝守卫: birth/resume 全部 print_delivery_lines 调用点 ... ok
+test_delivery_has_separate_sections_in_use_order (test_swt_m08_delivery.TestPrintDeliveryWiring.test_delivery_has_separate_sections_in_use_order) ... ok
+test_delivery_prints_headed_lines_when_script_present (test_swt_m08_delivery.TestPrintDeliveryWiring.test_delivery_prints_headed_lines_when_script_present) ... ok
+test_delivery_prints_reason_when_script_absent (test_swt_m08_delivery.TestPrintDeliveryWiring.test_delivery_prints_reason_when_script_absent) ... ok
+test_status_headed_lines_per_running_container (test_swt_m08_delivery.TestPrintDeliveryWiring.test_status_headed_lines_per_running_container) ... ok
+test_status_hooked_after_web_lines (test_swt_m08_delivery.TestPrintDeliveryWiring.test_status_hooked_after_web_lines) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.058s
+
+OK

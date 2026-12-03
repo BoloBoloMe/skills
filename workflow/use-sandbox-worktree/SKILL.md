@@ -1,37 +1,52 @@
 ---
 name: use-sandbox-worktree
-description: 管理宿主 worktree 与 sandbox 容器绑定对的生命周期与接入.
+description: 管理宿主 Git worktree 与 sandbox 容器的绑定, 生命周期和接入.
 disable-model-invocation: true
 ---
 
-# 宿主机与 sandbox 容器对管理
+# 宿主 worktree 与 sandbox 容器
 
-管理宿主 Git worktree (母体) 与其克隆的 sandbox 容器绑定对. 容器只经本对 Git 桥快进推送母体分支 (读面开放主仓全部分支/标签, 不接触真远端, 落地有秒级延迟). 每母体至多一个未终结容器 (已停止也占额), 不同母体可并存. 你在宿主管生命周期与接入, 开发交容器内 pi; 母体仅作只读审阅/diff/不改跟踪文件的试跑 (跟踪文件变脏会拒容器 push).
+一对 = 宿主 Git worktree (母体) + 克隆它的 sandbox 容器. 每个母体至多绑定一个未终结容器, 停止也占额, 不同母体可并存. 你在宿主管生命周期与接入, 开发交容器内 pi; 母体只用于审阅/diff/不改跟踪文件的试跑, 跟踪文件变脏会拒绝容器 push.
+容器经本对 Git 桥只向母体分支快进推送, 可读该仓全部引用与对象, 不接触真实远端. push 落地有秒级延迟, 以母体实际提交为准. 需要接入子模块时读 [子模块绑定](reference/submodules.md).
 
-可在 birth 重复指定 `--submodule <仓内路径> <已准备的宿主母体目录>`, 把主仓直接登记的子模块接入同一个容器/daemon/Git 桥. 不递归发现, 不接入并排独立仓库; 每个子模块使用其母体当前分支的最新提交, 不要求与主仓同名. 父仓 gitlink 不同时由开发者确认提交, 创建时不改宿主父仓记录. 所有登记母体均独占, status/resume/terminate 逐仓核对; 任一仓未提交/未推回/无法检查都阻止直接终结. 详见 [birth.md](reference/birth.md).
+## 调用与审批
 
-## 调用与返回码
+适用 Linux 宿主的 rootless Podman/pasta, nftables, Git 与 Herdr. 命令中的 `<skill目录>` 解析为本文件所在目录, 用 `uv run python <skill目录>/scripts/swt.py ...` 调用; 显式带 `--repo <主仓>` 防止误操作 skill 仓库. 分支填原文, 母体布局由 `use-worktree` skill 确定. 参数与默认记录根查对应子命令 `--help`; 记录含凭据, 保持私有.
+脚本负责状态检查与收据校验, 你负责把结果解释给我. **审批用大白话**: 说明目标, 要做的变化, 影响/风险与可选结果, 可附推荐及理由, 始终允许暂缓/保留现场; 同次返回的待决事项合并询问, 保留每项选择, 我只需用自然语言答复. `DECIDE` 原文, 收据 ID 与 flags 留作内部执行依据, 默认不贴给我, 不让我翻译命令. 我已明确回答且工具仍认可的选择直接沿用; 新事项, 范围变化或收据失效才重新确认, 并说明变化. 答复不明确时只问缺少的选择, 不代答.
+`birth`/`resume`/`status`/`terminate` 的结果取 `STATE {...}` 与 stderr, 返回码按下表处理. 网络命令另见 [网络维护](reference/network.md); 其中 `--confirm` 接收据 ID, resume/agy 更新的 `--confirm` 只是开关, 按各自 `--help` 映射. 其他工具查其自身返回码, 不把诊断失败当审批请求.
 
-面向 Linux 宿主 (rootless Podman/pasta, nftables, Git, Herdr). 脚本相对本 skill 目录解析, 用 `uv run python` 调用 (带 `--repo <主仓>` 防误指 skill 仓; 参数见 `--help`). `--branch` 填分支原文, 母体目录按 `use-worktree` skill 规则确定. 记录根默认 `~/.agents/sandbox-worktree/` (含凭据, 保持私有, 禁回显密钥). 与现场冲突时保留现场并报告, 不绕过脚本检查.
+| 返回码 | 处理 |
+| --- | --- |
+| `0` | 核对实际输出, 可能只是幂等无变化, 不据此声称任务条件已通过 |
+| `1` | 读取每条 `DECIDE` 的问题与选项, 按上面的审批方式等我答复, 再由你映射到原选项重跑 |
+| `2` | 用大白话报告输入或前置缺口与下一步 |
+| `3` | 说明已完成部分与残留, 按 `PARTIAL` 指定路径恢复, 不绕过检查或另建资源 |
+| `4` | 报告环境不支持与缺少的能力 |
 
-`birth`/`resume`/`status`/`terminate` 非交互统一返回码 (`STATE {...}` 行取 JSON, stderr 看 `FAIL`/`PARTIAL`/`ENV`):
-- `0`: 按实际输出核对结果 (含幂等无变化).
-- `1`: 逐字转述 `DECIDE <id> <kind> <问题> 选项: <flag>`, 暂停等我答复再带所选 flag 重跑 (收据绑定当时状态, 不代答).
-- `2`: 报告输入或前置缺口; `3`: 按 stderr 的 `PARTIAL` 指引重入救场; `4`: 报告环境不支持.
+完成标准: 每项待决选择都有我的明确答复且工具接受; 受阻时保留现场并说明缺口, 不把等待算完成.
 
-## 盘点与操作分流
+## 操作流程
 
-先只读盘点: `uv run python scripts/swt.py status --repo <主仓>`, 从 `STATE.mothers[]` 定位目标母体/容器 (多对不明先问), 按实际状态分流:
-- 未完成 `network-change` -> 先按 [network.md](reference/network.md) 恢复 (明确终结原目标仍走 `terminate`); `retired` -> 仅能 `terminate`; `birth` 初始化未完成 -> 重跑同一 `birth`; 健康运行 -> 直接复用; 运行中 `config.swt-form=false` -> 按 [ops.md](reference/ops.md) 排查 (残留 `uploadpack.hideRefs` 经 `resume` 自愈); 容器停止或桥/规则异常 -> `resume`; 无记录/idle -> `birth` (有容器无记录先报告).
+1. **只读盘点并定位目标.** 运行 `uv run python <skill目录>/scripts/swt.py status --repo <主仓>`. 从 `STATE.mothers[]` 定位母体, 用容器名关联 `STATE.containers[]` 的实测状态; 顶层兼容字段可能属于另一对, 不能直接当目标状态. 再从该对 `identity` 对应的 `<records-root>/runtime/<identity>.json` 只读核对 `network-change`, status 未完整透出它; 记录不可读时不当作空闲. 多对且目标不明时问我. 按目标状态选择入口:
+   - 有 `network-change`: 先按 [网络维护](reference/network.md) 恢复; 我明确要终结事务原目标时仍走 `terminate`.
+   - `retired`: 仅能 `terminate`.
+   - 创建未完成: 重跑同一 `birth`, 不用 `resume` 补装模板.
+   - 健康运行: 复用, 不为交付入口重建.
+   - 容器停止, Git 桥/规则异常: `resume`; `config.swt-form=false` 时先按 [操作排查](reference/ops.md) 分清工具遗留与配置冲突.
+   - 无记录/`idle`: `birth`; 有容器无记录或绑定不符时保留现场并报告.
+   完成标准: 主仓, 母体, 目标容器及其实际阶段明确, 入口与该状态匹配.
+2. **执行对应分支.** 审批统一按上节处理, 重入沿用固定创建记录.
+   - **新建/补完 `birth`**: 必读 [创建流程](reference/birth.md), 完成母体, 网络, 镜像与模板准备后创建.
+   - **恢复 `resume`**: `uv run python <skill目录>/scripts/swt.py resume --repo <主仓> --name <容器名>`. 核对固定配置/网关/Herdr/显示, 需要批准时答复后加 `--confirm`; 不重装或换 Key, 显示失败可降级终端.
+   - **网络维护**: 必读 [网络维护](reference/network.md), 使用 `network show/update/recover`.
+   - **终结 `terminate`**: `uv run python <skill目录>/scripts/swt.py terminate --repo <主仓> --name <容器名>`. 任一登记仓未提交/未推回/无法检查都按脏处理. 强拆前说明会丢失哪些成果或哪些成果无法核实, 获我确认 agent 已停手且同意丢弃后才加 `--force`. 只清目标及其资源, 最后容器终结才收 daemon; 母体保留, 后续处置调用 `use-worktree` skill.
+   - **更新 agy 凭据**: 必读 [模板与凭据](reference/agent-templates.md), 用 `uv run python <skill目录>/scripts/swt.py agy-auth-update --repo <主仓> --name <容器名>`. 只更新该运行中且支持 agy 的目标副本, 我批准后加 `--confirm`.
+   完成标准: 输出证实所选操作已完成且目标绑定不变; 失败则明确停在哪一步及安全恢复路径.
+3. **交付结果.** 交付运行中入口前必读 [接入与交付](reference/delivery.md); 已知任务开工或条件变化前必读 [任务条件](reference/task-conditions.md). 终结只报告目标已清理/残留, 母体保留路径及其他对是否受影响.
+   完成标准: 入口来自目标实值, 阻塞/降级与未检查范围已说明; 可登录不等于任务可执行, push 不等于验收.
 
-- **新建/补完 birth**: 必读 [birth.md](reference/birth.md), 完成母体, 网络, 镜像与模板确认后创建, 随后交付. 全新 birth (无固定创建记录) 要求镜像带 agy 支持标记, 否则拒绝 (Q8 例外: 改造前已固定快照的未完成 birth 按原镜像/配置补完, 不强制 agy); agy 凭据副本注入规则见 [agent-templates.md](reference/agent-templates.md).
-- **恢复 resume**: `uv run python scripts/swt.py resume --repo <主仓> --name <容器名>` (先转述 DECIDE 再 `--confirm`). 按固定快照核对配置/网关/Herdr/显示 (不重装或换 Key; 显示失败降级终端), 随后交付.
-- **网络维护 network**: 必读 [network.md](reference/network.md); 项目复用清单 `<records-root>/<slug>/network-allow.conf` 仅作手工展开参考.
-- **终结 terminate**: `uv run python scripts/swt.py terminate --repo <主仓> --name <容器名>`. 未提交改动/未落母体提交/无法检查均按脏处理 (转述 DECIDE 确认 agent 已停手且同意强拆才 `--force`); 只清目标容器及其规则/Herdr/SSH/凭据/快照 (最后容器终结才收 daemon), 母体留存交 `use-worktree` skill 决定.
-- **agy 凭据更新**: `uv run python scripts/swt.py agy-auth-update --repo <主仓> --name <容器名>` (先转述 DECIDE 再 `--confirm`). 只更新指定且已支持 agy (镜像带 agy 支持标记) 的容器登录凭据副本; 目标须完整 ID/仓库/母体/记录/能力绑定吻合, 容器运行且 agy 已退出; 不批量, 不给旧容器补装, 不自动启动停止中的容器, 失败保留原副本.
+## 按需参考
 
-## 交付与按需参考
-
-- 交付任何运行中容器入口前**必读** [delivery.md](reference/delivery.md); 已知任务开工或条件变化前**必读** [task-conditions.md](reference/task-conditions.md).
-- 登录/委派/排查 Web 与显示: [living.md](reference/living.md); headed 退 86 或收到拉窗信: [pull-window.md](reference/pull-window.md).
-- 底层机制与手工救场: [ops.md](reference/ops.md); 错误码查阅: [errors.md](reference/errors.md); 修改提示词/配置与同步边界: [maintenance.md](reference/maintenance.md).
+- 接入, 委派或排查 Web/显示时读 [存续期使用](reference/living.md); headed 退出 `86` 或收到拉窗信时读 [窗口直飞](reference/pull-window.md).
+- 排查底层机制或另行授权手工救场时读 [操作排查](reference/ops.md); 不理解报错时读 [错误译解](reference/errors.md).
+- 修改提示词/配置或同步部署前读 [维护与分发](reference/maintenance.md).

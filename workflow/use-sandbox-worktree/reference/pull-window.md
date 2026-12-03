@@ -1,26 +1,23 @@
 # 窗口直飞协议 (三态选路)
 
-容器内 AI 开 headed 浏览器遇到 `swt-headed-browser.sh` 退出码 86 (本机直通缺席), 或设备侧取信会话收到 `swt.pull-window` 信时读本文件. 三态 = 宿主直通 wayland / 设备侧 waypipe 直飞 / noVNC 兜底 (机械判定在代码, 编排在本文件).
-
-执行入口 = 容器固定路径 `/home/bolo/.local/bin/swt-headed-browser.sh` (母本 `headed-browser/swt-headed-browser.sh` 经 birth 换入 chromium 精确路径后只读挂载): 内部先 preflight: `WAYLAND_DISPLAY` 与 `XDG_RUNTIME_DIR` 在场且 `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` 可连才启动 chromium; 不满足 **exit 86**, 容器 AI 见 86 即投信, 不重试脚本. 脚本内部条件导出 `PULSE_SERVER=unix:/tmp/swt/pulse-b.sock` (socket 在场才导, 宿主直通模式硬导会断本地音频) 后 `exec chromium --no-sandbox --ozone-platform=wayland`; env 由脚本内部设置, 命令行禁止 `VAR=...` 赋值前缀 (waypipe 把前缀当程序名, Spawn failure).
+容器内 headed 浏览器脚本退出 `86`, 或设备侧收到 `swt.pull-window` 信时读本文件. 三态为宿主 Wayland 直通/设备 waypipe 直飞/noVNC 兜底, 面向 Linux Wayland 设备. 机械门禁由脚本处理, 连接与报告由你编排; 设备侧完整命令只在 `mailbox` skill 的 `reference/pull-window.md` 维护.
+容器 headed 入口通常在 `~/.local/bin/swt-headed-browser.sh`, 实际路径取目标交付资料. 脚本预检失败返回 `86` 表示宿主直通缺席, 不是浏览器已启动; 它负责环境设置, 远程命令直接调用脚本. 曾因 `VAR=...` 命令前缀被 waypipe 当成程序名而启动失败, 因而环境赋值留在脚本内.
 
 ## 容器侧编排
 
-preflight 退出 86 后:
-1. **投信前记基线**: `ls /tmp/waypipe-server-*.sock 2>/dev/null` 记现有 token 集; 异常死亡的会话会留 socket 尸体, 判活只看新 token 差集.
-2. **投信**: 调用 `mailbox` skill, 按其 `reference/web.md` 确定当前设备并遵守主文件投信流程. exec 类型信, `--to` 显式填该设备, body 为 JSON: `{"tool": "swt.pull-window", "container": "<本容器名>"}`. 服务端形状校验 + container 动态绑定投信 pi session 的已登记容器归属, 命中直批不问人 (指令能力极窄且无参数注入面).
-3. **等 ack 后轮询**: ack 只证明信被设备取走, 不证明窗口拉起; 轮询容器内 `/tmp/waypipe-server-*.sock` 出现基线之外的新 token, 超时 **120s**. 新 token 出现 = 会话已建立并拉起 chromium; 页面 URL 已随设备侧拉窗命令附带, 不做事后导航 (实测事后导航不可靠, 且容器内禁用局域网映射地址, 因为 hairpin 拒连, 只用容器内 `127.0.0.1:<web端口>`); token 证明会话建立, 不证明用户可见, 可见性靠拉窗命令的软件渲染参数保障.
-4. **超时落兜底**: 120s 未出新 token → 落 noVNC (`DISPLAY=:99`), 并在回复中明确告知用户落了兜底.
+1. **准备设备与页面.** 调用 `mailbox` skill 并读其 `reference/web.md`, 确认我当前设备的收信会话与容器内页面 URL. 页面用容器内可达地址, 自测用 `127.0.0.1:<实际服务端口>`, 不用宿主局域网映射地址, 曾因 hairpin 回连失败而无法访问.
+   完成标准: 设备会话, 本容器身份与页面地址都有已核实来源; 缺项先请求补充.
+2. **请求拉窗.** 记下 `/tmp/waypipe-server-*.sock` 现有 token 作为基线, 然后按 mailbox 投信流程发给已确认设备. `exec` body 形如 `{"tool":"swt.pull-window","container":"<本容器名>","url":"<容器内URL>"}`; 字段/绑定校验与限频由信箱服务和取信脚本处理, 不由 LLM 重算. URL 随请求传递, 曾实测事后导航不可靠.
+   完成标准: 投递有实际结果且基线已保留, 未投递成功时转退路, 不反复运行已返回 86 的入口.
+3. **核对结果或退路.** ack 只表示设备取走信. 按既有协议最多等 120 秒, 检查基线外新 token; 新 token 只是新会话信号, 不证明 chromium 启动或窗口可见. 超时/设备不可用/启动失败时用 noVNC (`DISPLAY=:99`) 并告诉我改用网页桌面.
+   完成标准: 按证据区分已请求/新会话建立/实际窗口可见, 或明确报告 noVNC 退路及原因; 软件渲染参数也不能代替可见性检查.
 
 ## 设备侧拉起
 
-取信会话收到 swt.pull-window 信; 取信脚本内置机械门禁 (代码管机械判定, 本配方管编排): waypipe 缺席 → 本机提示安装 + 立即 ack `skipped:waypipe-missing`; 同容器 300s 窗内重复 → ack `skipped:rate-limited`; 两种都不转化为 LLM 轮:
-1. **前提**: 设备 Linux Wayland 桌面会话 + waypipe 客户端; Atomic 系发行版 (Bazzite 等) 经 distrobox 安装.
-2. **密钥**: 设备→容器 ssh 免密经 host 上 `uv run python scripts/swt.py enroll-device-key <容器名>` 一次性发放 (密码登录无法自动化代执行).
-3. **幂等探测**: `ssh <容器> pgrep -x waypipe`, 已有活跃会话直接回报不再拉起 (幂等; 不用 socket 存在判活, 尸体会残留).
-4. **后台拉起** (即交付包远程直飞命令模板, 变量照 STATE 与交付包实际值代换, 页面 URL 由前置编排一并写入): 调用 `mailbox` skill 并读其 `reference/pull-window.md`, 以其中的命令模板, 参数纪律及已验证的 waypipe 版本组合为准. 部署后的副本均位于 `~/.agents/skills/` 下各自的 skill 目录.
-5. **回报**: 拉起后经 herdr notification 通知设备用户窗口已送达.
+调用 `mailbox` skill 并读其 `reference/pull-window.md`, 按其中连接核对, 活跃会话复用, 后台启动与回报步骤执行. 命令参数按目标 STATE/已确认交付资料代换, 不另存完整模板. 已有 socket 不证明活跃, 用同一 SSH 入口检查实际 waypipe 进程.
+设备需要 Linux Wayland 桌面与 waypipe; 无免密访问时, 经宿主 `uv run python <skill目录>/scripts/swt.py enroll-device-key <容器名>` 登记设备公钥, 只传公钥, 私钥留设备. 安装软件或授权访问仍遵守本机约定. 取信脚本对 waypipe 缺席/300 秒内重复请求直接回执 skipped, 不触发 LLM 再判一次.
+完成标准: 已回告原会话可确认的复用/启动/可见结果或失败, 不把后台命令结束称为窗口已送达.
 
 ## 残尸纪律
 
-容器侧不做 waypipe 残尸清理, 旧 token 不挡差集判定; `pulse-b.sock` 残渣由 base 层 sshd `StreamLocalBindUnlink yes` 治理. ssh 会话的 `XDG_RUNTIME_DIR=/tmp/xdg-1001` 由 base 镜像 sshd_config SetEnv 烘配 (固定常量 uid), waypipe server 才有落 display socket 的位置.
+容器侧保留旧 token 用差集判断, 不做无归属清理. 音频 socket 残渣与 SSH 运行目录由镜像配置治理, 异常时查目标镜像/会话实际配置, 不在文档维护固定 uid/路径副本.

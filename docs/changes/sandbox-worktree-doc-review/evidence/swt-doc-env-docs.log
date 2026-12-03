@@ -1,0 +1,16 @@
+test_generation_functions_are_pure (test_env_docs.RenderDocsTest.test_generation_functions_are_pure) ... ok
+test_host_session_is_in_all_generated_facts_and_missing_is_explicit (test_env_docs.RenderDocsTest.test_host_session_is_in_all_generated_facts_and_missing_is_explicit) ... ok
+test_navigate_skill_no_container_section (test_env_docs.RenderDocsTest.test_navigate_skill_no_container_section) ... ok
+test_network_blacklist_lists_deny (test_env_docs.RenderDocsTest.test_network_blacklist_lists_deny) ... ok
+test_no_dynamic_facts_in_output (test_env_docs.RenderDocsTest.test_no_dynamic_facts_in_output) ... ok
+test_render_docs_returns_four_fact_sheets (test_env_docs.RenderDocsTest.test_render_docs_returns_four_fact_sheets) ... ok
+test_render_docs_tolerates_missing_deny_and_default_models (test_env_docs.RenderDocsTest.test_render_docs_tolerates_missing_deny_and_default_models) ... ok
+test_render_docs_tolerates_missing_scalar_keys (test_env_docs.RenderDocsTest.test_render_docs_tolerates_missing_scalar_keys) ... ok
+test_web_ports_contains_bridge_recipe (test_env_docs.RenderDocsTest.test_web_ports_contains_bridge_recipe) ... ok
+test_web_ports_contains_self_check_order (test_env_docs.RenderDocsTest.test_web_ports_contains_self_check_order) ... ok
+test_web_ports_unconfirmed_lan (test_env_docs.RenderDocsTest.test_web_ports_unconfirmed_lan) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.001s
+
+OK

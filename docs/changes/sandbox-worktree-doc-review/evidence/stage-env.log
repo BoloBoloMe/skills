@@ -1,0 +1,12 @@
+test_no_home_agents_md_mount_entry (test_swt_stage_env.MountTableTest.test_no_home_agents_md_mount_entry) ... ok
+test_stage_composes_three_prompts (test_swt_stage_env.StageAgentPromptsTest.test_stage_composes_three_prompts) ... ok
+test_stage_is_idempotent_and_rewrites_on_change (test_swt_stage_env.StageAgentPromptsTest.test_stage_is_idempotent_and_rewrites_on_change) ... ok
+test_stage_missing_master_reports_sync_hint_without_touching_archive (test_swt_stage_env.StageAgentPromptsTest.test_stage_missing_master_reports_sync_hint_without_touching_archive) ... ok
+test_stage_skips_empty_agent_sections_and_generation_section_identical (test_swt_stage_env.StageAgentPromptsTest.test_stage_skips_empty_agent_sections_and_generation_section_identical) ... ok
+test_verify_env_mounts_partial_on_missing (test_swt_stage_env.VerifyEnvMountsTest.test_verify_env_mounts_partial_on_missing) ... ok
+test_verify_env_mounts_passes_when_complete (test_swt_stage_env.VerifyEnvMountsTest.test_verify_env_mounts_passes_when_complete) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.026s
+
+OK

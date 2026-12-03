@@ -1,0 +1,63 @@
+test_probe_failure_raises_instead_of_pretending_unsupported (test_swt_agy.BirthGateTests.test_probe_failure_raises_instead_of_pretending_unsupported) ... ok
+test_required_gate_refuses_old_images_with_actionable_message (test_swt_agy.BirthGateTests.test_required_gate_refuses_old_images_with_actionable_message) ... ok
+test_support_marker_probe_reads_label_only (test_swt_agy.BirthGateTests.test_support_marker_probe_reads_label_only) ... ok
+test_completed_decision_is_kept_without_rereading_host_source (test_swt_agy.BirthInjectionTests.test_completed_decision_is_kept_without_rereading_host_source) ... ok
+test_fresh_injection_persists_record_and_uses_full_id (test_swt_agy.BirthInjectionTests.test_fresh_injection_persists_record_and_uses_full_id) ... ok
+test_missing_host_source_records_absent_and_continues (test_swt_agy.BirthInjectionTests.test_missing_host_source_records_absent_and_continues) ... ok
+test_missing_record_converges_from_container_state (test_swt_agy.BirthInjectionTests.test_missing_record_converges_from_container_state) ... ok
+test_missing_record_with_illegal_container_copy_is_partial (test_swt_agy.BirthInjectionTests.test_missing_record_with_illegal_container_copy_is_partial) ... ok
+test_previous_absent_is_not_silently_refilled (test_swt_agy.BirthInjectionTests.test_previous_absent_is_not_silently_refilled) ... ok
+test_probe_failure_reports_unknown_as_partial (test_swt_agy.BirthInjectionTests.test_probe_failure_reports_unknown_as_partial) ... ok
+test_record_without_full_container_id_is_partial (test_swt_agy.BirthInjectionTests.test_record_without_full_container_id_is_partial) ... ok
+test_unsupported_image_skips_injection_and_record (test_swt_agy.BirthInjectionTests.test_unsupported_image_skips_injection_and_record) ... ok
+test_unusable_host_source_records_absent_and_continues (test_swt_agy.BirthInjectionTests.test_unusable_host_source_records_absent_and_continues) ... ok
+test_blacklist_does_not_append_google_allow_or_deny (test_swt_agy.BirthNetworkDefaultsTests.test_blacklist_does_not_append_google_allow_or_deny) ... ok
+test_marked_whitelist_plan_defaults_and_user_values_reach_network_execution (test_swt_agy.BirthNetworkDefaultsTests.test_marked_whitelist_plan_defaults_and_user_values_reach_network_execution) ... ok
+test_new_raw_allow_still_requires_reason (test_swt_agy.BirthNetworkDefaultsTests.test_new_raw_allow_still_requires_reason) ... ok
+test_old_fixed_creation_and_legacy_raw_allow_unchanged (test_swt_agy.BirthNetworkDefaultsTests.test_old_fixed_creation_and_legacy_raw_allow_unchanged) ... ok
+test_partial_creation_reentry_keeps_defaults_once_and_user_reason (test_swt_agy.BirthNetworkDefaultsTests.test_partial_creation_reentry_keeps_defaults_once_and_user_reason) ... ok
+test_unmarked_whitelist_plan_unchanged (test_swt_agy.BirthNetworkDefaultsTests.test_unmarked_whitelist_plan_unchanged) ... ok
+test_check_and_update_agree_on_intermediate_directory_permissions (test_swt_agy.ContainerTokenTests.test_check_and_update_agree_on_intermediate_directory_permissions) ... ok
+test_failed_update_cleans_temporary_and_preserves_copy (test_swt_agy.ContainerTokenTests.test_failed_update_cleans_temporary_and_preserves_copy) ... ok
+test_fresh_inject_creates_private_file_and_reentry_never_overwrites (test_swt_agy.ContainerTokenTests.test_fresh_inject_creates_private_file_and_reentry_never_overwrites) ... ok
+test_home_and_ancestor_unsafe_modes_refused (test_swt_agy.ContainerTokenTests.test_home_and_ancestor_unsafe_modes_refused) ... ok
+test_illegal_target_refused_in_both_modes_with_original_preserved (test_swt_agy.ContainerTokenTests.test_illegal_target_refused_in_both_modes_with_original_preserved) ... ok
+test_leaf_dir_swap_is_refused_and_evil_stays_empty (test_swt_agy.ContainerTokenTests.test_leaf_dir_swap_is_refused_and_evil_stays_empty) ... ok
+test_read_only_check_action_reports_copy_state (test_swt_agy.ContainerTokenTests.test_read_only_check_action_reports_copy_state) ... ok
+test_support_marker_and_empty_content_required (test_swt_agy.ContainerTokenTests.test_support_marker_and_empty_content_required) ... ok
+test_symlink_directory_chain_refused_for_fresh_inject (test_swt_agy.ContainerTokenTests.test_symlink_directory_chain_refused_for_fresh_inject) ... ok
+test_token_main_action_contract (test_swt_agy.ContainerTokenTests.test_token_main_action_contract) ... ok
+test_update_overwrites_legal_copy_and_reports_injected_when_missing (test_swt_agy.ContainerTokenTests.test_update_overwrites_legal_copy_and_reports_injected_when_missing) ... ok
+test_container_id_must_be_full_hex (test_swt_agy.HostSourceTests.test_container_id_must_be_full_hex) ... ok
+test_missing_source_reports_absent_without_touching_podman (test_swt_agy.HostSourceTests.test_missing_source_reports_absent_without_touching_podman) ... ok
+test_unusable_source_skips_copy_but_continues_birth (test_swt_agy.HostSourceTests.test_unusable_source_skips_copy_but_continues_birth) ... ok
+test_update_mode_refuses_unusable_source_instead_of_absent (test_swt_agy.HostSourceTests.test_update_mode_refuses_unusable_source_instead_of_absent) ... ok
+test_update_mode_targets_full_id_and_reports_status (test_swt_agy.HostSourceTests.test_update_mode_targets_full_id_and_reports_status) ... ok
+test_valid_source_streams_content_via_stdin_only (test_swt_agy.HostSourceTests.test_valid_source_streams_content_via_stdin_only) ... ok
+test_agy_d_fixed_args_precede_user_args_without_shell (test_swt_agy.LaunchEntryTests.test_agy_d_fixed_args_precede_user_args_without_shell) ... ok
+test_agy_entry_has_no_fixed_args (test_swt_agy.LaunchEntryTests.test_agy_entry_has_no_fixed_args) ... ok
+test_agy_env_independent_of_gateway_key_and_ready_state (test_swt_agy.LaunchEntryTests.test_agy_env_independent_of_gateway_key_and_ready_state) ... ok
+test_inherited_agy_flags_and_business_env (test_swt_agy.LaunchEntryTests.test_inherited_agy_flags_and_business_env) ... ok
+test_shared_credential_conflict_refuses_start (test_swt_agy.LaunchEntryTests.test_shared_credential_conflict_refuses_start) ... ok
+test_unknown_entry_still_rejected (test_swt_agy.LaunchEntryTests.test_unknown_entry_still_rejected) ... ok
+test_changed_source_reopens_decision (test_swt_agy.UpdateCommandTests.test_changed_source_reopens_decision) ... ok
+test_decide_first_without_confirm_and_no_injection (test_swt_agy.UpdateCommandTests.test_decide_first_without_confirm_and_no_injection) ... ok
+test_explicit_name_required (test_swt_agy.UpdateCommandTests.test_explicit_name_required) ... usage: swt agy-auth-update [-h] [--repo REPO] [--records-root RECORDS_ROOT]
+                           [--branch BRANCH] --name NAME [--confirm]
+swt agy-auth-update: error: the following arguments are required: --name
+ok
+test_first_confirm_fills_missing_copy_and_record (test_swt_agy.UpdateCommandTests.test_first_confirm_fills_missing_copy_and_record) ... ok
+test_foreign_container_id_refused_before_decision (test_swt_agy.UpdateCommandTests.test_foreign_container_id_refused_before_decision) ... ok
+test_illegal_container_copy_refused_with_original_preserved (test_swt_agy.UpdateCommandTests.test_illegal_container_copy_refused_with_original_preserved) ... ok
+test_main_without_podman_exits_two (test_swt_agy.UpdateCommandTests.test_main_without_podman_exits_two) ... ok
+test_nonzero_image_probe_is_unknown_not_unsupported (test_swt_agy.UpdateCommandTests.test_nonzero_image_probe_is_unknown_not_unsupported) ... ok
+test_old_record_without_agy_capability_refused_before_podman (test_swt_agy.UpdateCommandTests.test_old_record_without_agy_capability_refused_before_podman) ... ok
+test_overwrite_updates_legal_copy_and_record (test_swt_agy.UpdateCommandTests.test_overwrite_updates_legal_copy_and_record) ... ok
+test_podman_broken_reports_untouched (test_swt_agy.UpdateCommandTests.test_podman_broken_reports_untouched) ... ok
+test_refusals_before_decision_or_injection (test_swt_agy.UpdateCommandTests.test_refusals_before_decision_or_injection) ... ok
+test_timeout_reports_unknown_and_never_retries (test_swt_agy.UpdateCommandTests.test_timeout_reports_unknown_and_never_retries) ... ok
+
+----------------------------------------------------------------------
+Ran 55 tests in 1.291s
+
+OK

@@ -1,0 +1,155 @@
+test_fixed_meta_reentry_with_existing_container_skips_agy_gate (test_agent_templates_safety.AgyGateBirthTests.test_fixed_meta_reentry_with_existing_container_skips_agy_gate) ... ok
+test_fixed_meta_reentry_without_container_keeps_original_image_path (test_agent_templates_safety.AgyGateBirthTests.test_fixed_meta_reentry_without_container_keeps_original_image_path) ... ok
+test_fresh_birth_refuses_unmarked_image_before_any_resource (test_agent_templates_safety.AgyGateBirthTests.test_fresh_birth_refuses_unmarked_image_before_any_resource) ... ok
+test_fresh_birth_with_marked_image_passes_gate_to_next_gate (test_agent_templates_safety.AgyGateBirthTests.test_fresh_birth_with_marked_image_passes_gate_to_next_gate) ... ok
+test_inner_implementation_with_validate_is_detected_without_marker (test_agent_templates_safety.CapabilityProbeTests.test_inner_implementation_with_validate_is_detected_without_marker) ... ok
+test_marker_is_authoritative_for_new_images (test_agent_templates_safety.CapabilityProbeTests.test_marker_is_authoritative_for_new_images) ... ok
+test_missing_tool_directory_fails_closed (test_agent_templates_safety.CapabilityProbeTests.test_missing_tool_directory_fails_closed) ... ok
+test_wrapper_only_layout_has_no_validate (test_agent_templates_safety.CapabilityProbeTests.test_wrapper_only_layout_has_no_validate) ... ok
+test_only_current_token_container_can_be_adopted_after_interrupted_record_write (test_agent_templates_safety.CreateReentryTests.test_only_current_token_container_can_be_adopted_after_interrupted_record_write) ... ok
+test_cost_optional_but_complete_when_present (test_agent_templates_safety.DataTests.test_cost_optional_but_complete_when_present) ... ok
+test_credential_requires_private_file_and_extracts_only_client_key (test_agent_templates_safety.DataTests.test_credential_requires_private_file_and_extracts_only_client_key) ... ok
+test_deterministic_and_native_catalog_consumed (test_agent_templates_safety.DataTests.test_deterministic_and_native_catalog_consumed) ... ok
+test_new_birth_same_name_gets_new_snapshot_not_old_one (test_agent_templates_safety.DataTests.test_new_birth_same_name_gets_new_snapshot_not_old_one) ... ok
+test_reject_invalid_data_and_executable_fields (test_agent_templates_safety.DataTests.test_reject_invalid_data_and_executable_fields) ... ok
+test_shared_business_credentials_require_decision (test_agent_templates_safety.DataTests.test_shared_business_credentials_require_decision) ... ok
+test_failure_or_missing_models_never_deliver_ready (test_agent_templates_safety.GatewayTests.test_failure_or_missing_models_never_deliver_ready) ... ok
+test_only_authenticated_get_models (test_agent_templates_safety.GatewayTests.test_only_authenticated_get_models) ... ok
+test_redirect_does_not_forward_key (test_agent_templates_safety.GatewayTests.test_redirect_does_not_forward_key) ... ok
+test_existing_install_and_verified_resume_do_not_read_host_key (test_agent_templates_safety.HostBindingTests.test_existing_install_and_verified_resume_do_not_read_host_key) ... ok
+test_old_container_or_changed_id_never_executes (test_agent_templates_safety.HostBindingTests.test_old_container_or_changed_id_never_executes) ... ok
+test_only_client_key_via_stdin_to_full_container_id (test_agent_templates_safety.HostBindingTests.test_only_client_key_via_stdin_to_full_container_id) ... ok
+test_reflected_secret_is_not_in_failure (test_agent_templates_safety.HostBindingTests.test_reflected_secret_is_not_in_failure) ... ok
+test_state_failure_keeps_allowlisted_reason_only (test_agent_templates_safety.HostBindingTests.test_state_failure_keeps_allowlisted_reason_only) ... ok
+test_bound_container_image_requires_guard_and_matching_digest (test_agent_templates_safety.ImagePinTests.test_bound_container_image_requires_guard_and_matching_digest) ... ok
+test_bound_container_without_imagedigest_needs_cross_check (test_agent_templates_safety.ImagePinTests.test_bound_container_without_imagedigest_needs_cross_check) ... ok
+test_create_uses_pinned_image_id_not_mutable_tag (test_agent_templates_safety.ImagePinTests.test_create_uses_pinned_image_id_not_mutable_tag) ... ok
+test_existing_container_image_binding_is_verified_not_by_tag (test_agent_templates_safety.ImagePinTests.test_existing_container_image_binding_is_verified_not_by_tag) ... ok
+test_historical_bare_id_confirmed_by_bound_container_image (test_agent_templates_safety.ImagePinTests.test_historical_bare_id_confirmed_by_bound_container_image) ... ok
+test_historical_bare_id_mismatching_container_still_rejected (test_agent_templates_safety.ImagePinTests.test_historical_bare_id_mismatching_container_still_rejected) ... ok
+test_historical_bare_id_record_is_resolved_and_not_rewritten (test_agent_templates_safety.ImagePinTests.test_historical_bare_id_record_is_resolved_and_not_rewritten) ... ok
+test_historical_id_not_reported_as_newer_candidate (test_agent_templates_safety.ImagePinTests.test_historical_id_not_reported_as_newer_candidate) ... ok
+test_image_reference_refuses_mutable_tag (test_agent_templates_safety.ImagePinTests.test_image_reference_refuses_mutable_tag) ... ok
+test_old_record_create_resolves_digest_instead_of_tag (test_agent_templates_safety.ImagePinTests.test_old_record_create_resolves_digest_instead_of_tag) ... ok
+test_old_record_resolves_pin_from_repo_digest_without_tag (test_agent_templates_safety.ImagePinTests.test_old_record_resolves_pin_from_repo_digest_without_tag) ... ok
+test_old_record_with_unresolvable_digest_stops_instead_of_using_tag (test_agent_templates_safety.ImagePinTests.test_old_record_with_unresolvable_digest_stops_instead_of_using_tag) ... ok
+test_record_digest_matches_manifest_or_historical_id (test_agent_templates_safety.ImagePinTests.test_record_digest_matches_manifest_or_historical_id) ... ok
+test_reuse_match_digest_must_equal_current_read (test_agent_templates_safety.ImagePinTests.test_reuse_match_digest_must_equal_current_read) ... ok
+test_same_named_foreign_container_is_rejected_as_candidate (test_agent_templates_safety.ImagePinTests.test_same_named_foreign_container_is_rejected_as_candidate) ... ok
+test_single_inspect_reads_digest_and_id_together (test_agent_templates_safety.ImagePinTests.test_single_inspect_reads_digest_and_id_together) ... ok
+test_tag_read_used_only_when_digest_matches_exactly (test_agent_templates_safety.ImagePinTests.test_tag_read_used_only_when_digest_matches_exactly) ... ok
+test_child_cannot_relabel_old_parent_as_compatible (test_agent_templates_safety.ImageTests.test_child_cannot_relabel_old_parent_as_compatible) ... ok
+test_public_staging_excludes_credentials_routes_trust_and_template_data (test_agent_templates_safety.ImageTests.test_public_staging_excludes_credentials_routes_trust_and_template_data) ... ok
+test_client_parsers_invoked_no_generation_and_no_secret_diagnostics (test_agent_templates_safety.InstallerTests.test_client_parsers_invoked_no_generation_and_no_secret_diagnostics) ... ok
+test_launcher_reads_key_without_shell_source (test_agent_templates_safety.InstallerTests.test_launcher_reads_key_without_shell_source) ... ok
+test_launcher_rejects_missing_store_instead_of_using_inherited_key (test_agent_templates_safety.InstallerTests.test_launcher_rejects_missing_store_instead_of_using_inherited_key) ... ok
+test_new_nested_config_directories_are_owned_by_client_user (test_agent_templates_safety.InstallerTests.test_new_nested_config_directories_are_owned_by_client_user) ... ok
+test_no_symlink_target_or_permission_relaxation (test_agent_templates_safety.InstallerTests.test_no_symlink_target_or_permission_relaxation) ... ok
+test_oauth_is_never_overwritten (test_agent_templates_safety.InstallerTests.test_oauth_is_never_overwritten) ... ok
+test_public_trust_and_hooks_preserved_without_template_permission_settings (test_agent_templates_safety.InstallerTests.test_public_trust_and_hooks_preserved_without_template_permission_settings) ... ok
+test_real_entrypoint_for_each_client_uses_env_not_argv (test_agent_templates_safety.InstallerTests.test_real_entrypoint_for_each_client_uses_env_not_argv) ... ok
+test_reentry_does_not_rewrite_key_or_config (test_agent_templates_safety.InstallerTests.test_reentry_does_not_rewrite_key_or_config) ... ok
+test_bare_historical_image_digest_does_not_block_reentry (test_agent_templates_safety.LifecycleTests.test_bare_historical_image_digest_does_not_block_reentry) ... ok
+test_build_new_decides_before_resolving_missing_image (test_agent_templates_safety.LifecycleTests.test_build_new_decides_before_resolving_missing_image) ... ok
+test_fixed_snapshot_reentry_preflights_only_before_container_exists (test_agent_templates_safety.LifecycleTests.test_fixed_snapshot_reentry_preflights_only_before_container_exists) ... ok
+test_initialization_failure_persists_failed_not_born (test_agent_templates_safety.LifecycleTests.test_initialization_failure_persists_failed_not_born) ... ok
+test_missing_key_or_old_image_or_shared_env_rejected_before_resources (test_agent_templates_safety.LifecycleTests.test_missing_key_or_old_image_or_shared_env_rejected_before_resources) ... ok
+test_missing_template_decides_before_any_resource (test_agent_templates_safety.LifecycleTests.test_missing_template_decides_before_any_resource) ... ok
+test_old_runtime_rejected_without_template_or_oauth_mutation (test_agent_templates_safety.LifecycleTests.test_old_runtime_rejected_without_template_or_oauth_mutation) ... ok
+test_preflight_and_create_share_pinned_image_id (test_agent_templates_safety.LifecycleTests.test_preflight_and_create_share_pinned_image_id) ... ok
+test_preflight_failure_blocks_before_credentials_and_resources (test_agent_templates_safety.LifecycleTests.test_preflight_failure_blocks_before_credentials_and_resources) ... ok
+test_preflight_runs_before_credentials_and_resources (test_agent_templates_safety.LifecycleTests.test_preflight_runs_before_credentials_and_resources) ... ok
+test_template_drift_expires_receipt (test_agent_templates_safety.LifecycleTests.test_template_drift_expires_receipt) ... ok
+test_unverified_container_never_persists_image_pin (test_agent_templates_safety.LifecycleTests.test_unverified_container_never_persists_image_pin) ... ERROR
+test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template (test_agent_templates_safety.LifecycleTests.test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template) ... FAIL
+test_verified_reentry_skips_preflight_and_host_key (test_agent_templates_safety.LifecycleTests.test_verified_reentry_skips_preflight_and_host_key)
+固定快照重入不跑镜像预检, 也不重读主机 Key. ... ok
+test_already_connected_host_display_is_rechecked_not_reported_absent (test_agent_templates_safety.ObservationTests.test_already_connected_host_display_is_rechecked_not_reported_absent) ... ok
+test_display_verifier_detects_the_actual_wayland_mount_path (test_agent_templates_safety.ObservationTests.test_display_verifier_detects_the_actual_wayland_mount_path) ... ok
+test_template_network_status_queries_only_current_target_netns (test_agent_templates_safety.ObservationTests.test_template_network_status_queries_only_current_target_netns) ... ok
+test_actual_pi_parser_and_auth_resolver_in_private_home (test_agent_templates_safety.PiParserTests.test_actual_pi_parser_and_auth_resolver_in_private_home) ... skipped '没有 Pi 原始解析器, 真实解析验收留给新测试容器'
+test_repo_pi_config_resolves_environment_and_rejects_missing_key (test_agent_templates_safety.PiParserTests.test_repo_pi_config_resolves_environment_and_rejects_missing_key) ... skipped '没有 Pi 原始解析器, 真实解析验收留给新测试容器'
+test_cli_pin_image_normalizes_bare_local_id (test_agent_templates_safety.PreflightTests.test_cli_pin_image_normalizes_bare_local_id) ... ok
+test_image_must_exist_locally (test_agent_templates_safety.PreflightTests.test_image_must_exist_locally) ... ok
+test_in_image_validate_action_only_validates_snapshot (test_agent_templates_safety.PreflightTests.test_in_image_validate_action_only_validates_snapshot) ... ok
+test_legacy_entry_is_identified_before_any_validate_call (test_agent_templates_safety.PreflightTests.test_legacy_entry_is_identified_before_any_validate_call) ... ok
+test_legacy_parser_rejection_reports_how_to_get_compatible_image (test_agent_templates_safety.PreflightTests.test_legacy_parser_rejection_reports_how_to_get_compatible_image) ... ok
+test_legacy_state_must_report_not_installed (test_agent_templates_safety.PreflightTests.test_legacy_state_must_report_not_installed) ... ok
+test_missing_or_wrong_preflight_report_is_rejected (test_agent_templates_safety.PreflightTests.test_missing_or_wrong_preflight_report_is_rejected) ... ok
+test_new_entry_real_rejection_never_falls_back_to_state (test_agent_templates_safety.PreflightTests.test_new_entry_real_rejection_never_falls_back_to_state) ... ok
+test_new_entry_tool_guard_failure_is_not_a_version_fallback (test_agent_templates_safety.PreflightTests.test_new_entry_tool_guard_failure_is_not_a_version_fallback) ... ok
+test_new_image_preflight_pins_local_id_and_blocks_proxy (test_agent_templates_safety.PreflightTests.test_new_image_preflight_pins_local_id_and_blocks_proxy) ... ok
+test_non_allowlisted_response_is_not_forwarded (test_agent_templates_safety.PreflightTests.test_non_allowlisted_response_is_not_forwarded) ... ok
+test_unidentifiable_tool_version_fails_closed (test_agent_templates_safety.PreflightTests.test_unidentifiable_tool_version_fails_closed) ... ok
+test_new_and_old_ready_resume_are_separate (test_agent_templates_safety.ResumeTests.test_new_and_old_ready_resume_are_separate) ...
+  test_new_and_old_ready_resume_are_separate (test_agent_templates_safety.ResumeTests.test_new_and_old_ready_resume_are_separate) (legacy=False) ... FAIL
+  test_new_and_old_ready_resume_are_separate (test_agent_templates_safety.ResumeTests.test_new_and_old_ready_resume_are_separate) (legacy=True) ... FAIL
+test_uninitialized_resume_never_installs_or_reads_host_auth (test_agent_templates_safety.ResumeTests.test_uninitialized_resume_never_installs_or_reads_host_auth) ... ok
+test_entry_requires_contract_and_root (test_agent_templates_safety.RuntimeEntryTests.test_entry_requires_contract_and_root) ... ok
+test_unknown_action_is_rejected (test_agent_templates_safety.RuntimeEntryTests.test_unknown_action_is_rejected) ... ok
+test_validate_entry_rejects_invalid_snapshot_with_fixed_reason (test_agent_templates_safety.RuntimeEntryTests.test_validate_entry_rejects_invalid_snapshot_with_fixed_reason) ... ok
+test_validate_entry_returns_fixed_report_and_writes_nothing (test_agent_templates_safety.RuntimeEntryTests.test_validate_entry_returns_fixed_report_and_writes_nothing) ... ok
+
+======================================================================
+ERROR: test_unverified_container_never_persists_image_pin (test_agent_templates_safety.LifecycleTests.test_unverified_container_never_persists_image_pin)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/swt-doc-baseline-14HnBH/tests/test_agent_templates_safety.py", line 1009, in test_unverified_container_never_persists_image_pin
+    self.swt.birth(self.args(), self.repo)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/swt-doc-baseline-14HnBH/workflow/use-sandbox-worktree/scripts/swt.py", line 4015, in birth
+    assert_mothers_available(repo, branch, records_root, runtime_file, identity_mother,
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                             submodules, args.name or container_default_name(branch))
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/swt-doc-baseline-14HnBH/workflow/use-sandbox-worktree/scripts/swt.py", line 1344, in assert_mothers_available
+    for row in podman_json(["podman", "ps", "-a", "--filter", "label=sandbox-worktree.repo", "--format", "json"]):
+               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/swt-doc-baseline-14HnBH/workflow/use-sandbox-worktree/scripts/swt.py", line 4598, in podman_json
+    raise SwtEnvError(result.stderr.strip() or "podman 查询失败")
+swt_agent_lifecycle_test.SwtEnvError: not found
+
+======================================================================
+FAIL: test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template (test_agent_templates_safety.LifecycleTests.test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/swt-doc-baseline-14HnBH/tests/test_agent_templates_safety.py", line 897, in test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template
+    self.assertEqual(self.swt.birth(self.args(), self.repo), 0)
+                     ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/swt-doc-baseline-14HnBH/workflow/use-sandbox-worktree/scripts/swt.py", line 4065, in birth
+    configure_repo(repo, Path(runtime_existing["mother_dir"]).resolve(), branch)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/bolo/.local/share/uv/python/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/unittest/mock.py", line 1176, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/bolo/.local/share/uv/python/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/unittest/mock.py", line 1180, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/bolo/.local/share/uv/python/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/unittest/mock.py", line 1241, in _execute_mock_call
+    raise effect
+AssertionError: resource mutation before gate: configure_repo
+
+======================================================================
+FAIL: test_new_and_old_ready_resume_are_separate (test_agent_templates_safety.ResumeTests.test_new_and_old_ready_resume_are_separate) (legacy=False)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/swt-doc-baseline-14HnBH/tests/test_agent_templates_safety.py", line 1564, in test_new_and_old_ready_resume_are_separate
+    self.assertEqual(self.swt.resume(self.args, Path(state["repo"])), 0)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0
+
+======================================================================
+FAIL: test_new_and_old_ready_resume_are_separate (test_agent_templates_safety.ResumeTests.test_new_and_old_ready_resume_are_separate) (legacy=True)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/swt-doc-baseline-14HnBH/tests/test_agent_templates_safety.py", line 1564, in test_new_and_old_ready_resume_are_separate
+    self.assertEqual(self.swt.resume(self.args, Path(state["repo"])), 0)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0
+
+----------------------------------------------------------------------
+Ran 88 tests in 2.744s
+
+FAILED (failures=3, errors=1, skipped=2)
+DECIDE d-20261203-142213-438261-001 resume 检测到可恢复对象, 将收 stale daemon/迁移旧形态配置/start 容器/重拉 daemon/nft --merge/SSH 与 git fetch 校验 选项: --confirm
+DECIDE d-20261203-142213-438261-001 resume 检测到可恢复对象, 将收 stale daemon/迁移旧形态配置/start 容器/重拉 daemon/nft --merge/SSH 与 git fetch 校验 选项: --confirm
