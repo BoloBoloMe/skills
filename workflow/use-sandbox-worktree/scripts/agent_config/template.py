@@ -17,6 +17,9 @@ from .common import (CONTRACT, CONTRACT_LABEL, CONTAINER_LABEL, TOKEN_LABEL,
                      digest, normalize_image_id, pretty, private_json, safe_write,
                      valid_key)
 
+# agy 支持标记 (R2): 只由构建期写入; 旧镜像没有它, 不重贴标签冒充支持.
+AGY_SUPPORT_LABEL = "run.sandbox-worktree.agy-support"
+
 TEMPLATES = Path(__file__).resolve().parents[2] / "agent-templates"
 # 测试可用环境变量覆盖模板根缺省值; 显式传 root= 的调用不受影响.
 TEMPLATES_ENV = "SWT_AGENT_TEMPLATES_DIR"
@@ -438,6 +441,26 @@ def image_compatible(ref: str) -> None:
     result = captured(["podman", "image", "inspect", ref, "--format", '{{index .Labels "' + CONTRACT_LABEL + '"}}'])
     if result.returncode != 0 or result.stdout.strip() != str(CONTRACT):
         raise TemplateError(f"镜像缺少 agent-template 契约 {CONTRACT}, 须经审批构建新 base/display/项目镜像; 不复用旧镜像")
+
+
+def image_agy_supported(ref: str) -> bool:
+    """镜像是否带构建期 agy 支持标记: 只认 label, 不从镜像名/文案猜.
+    inspect 命令不能执行/超时或任何非零返回码均抛脱敏 TemplateError, 不当作不支持;
+    由调用方决定未知处理 (birth PARTIAL / update 拒绝).
+    仅返回码为 0 时按标记判断: 1 为 True, 缺失或非 1 为 False."""
+    result = captured(["podman", "image", "inspect", ref, "--format", '{{index .Labels "' + AGY_SUPPORT_LABEL + '"}}'])
+    if result.returncode != 0:
+        raise TemplateError("镜像 agy 支持探测失败, 结果未知, 原始输出已隐藏")
+    return result.stdout.strip() == "1"
+
+
+def image_agy_required(ref: str) -> None:
+    """新 birth 硬门禁 (R1/R2): 所有新沙盒默认提供 agy, 旧镜像缺标记即拒绝;
+    已有创建记录的重入不受影响, 旧容器仍按记录恢复."""
+    if not image_agy_supported(ref):
+        raise TemplateError(
+            "镜像缺 agy 支持标记, 新沙盒默认要求 agy 1.5.22; "
+            "须经审批构建含 agy 的新 base/display/项目镜像后用 --image <ref> 重跑, 不重贴旧镜像标签冒充支持")
 
 
 def guard(detail: dict, runtime: dict, record: dict) -> str:

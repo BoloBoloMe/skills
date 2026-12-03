@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from .common import (CONTRACT, HOME, KEY_PATH, READY_PATH, TemplateError,
-                     client_env, private_json, valid_key)
+                     agy_env, client_env, private_json, valid_key)
 from .runtime import REAL_BIN_DIR, checked_path
 
 
@@ -21,12 +21,17 @@ def launch_env(home: Path, env: dict[str, str]) -> dict[str, str]:
 
 # 入口名 -> (真实客户端, 固定默认参数). codex-d 是免审批/免沙箱的固定快捷入口,
 # 仍走同一模板凭据与检查, 不另存 Key, 也不经 shell 拼接参数.
+# agy-d 精确等于 agy --dangerously-skip-permissions (R1): 只改 agy 客户端权限确认,
+# 固定参数在用户参数前; agy 系入口走独立凭据 (Google 订阅), 不读网关 Key.
 ENTRIES = {
     "pi": ("pi", ()),
     "codex": ("codex", ()),
     "kimi": ("kimi", ()),
     "codex-d": ("codex", ("--dangerously-bypass-approvals-and-sandbox",)),
+    "agy": ("agy", ()),
+    "agy-d": ("agy", ("--dangerously-skip-permissions",)),
 }
+AGY_ENTRIES = frozenset({"agy", "agy-d"})
 
 
 def main(argv=None) -> int:
@@ -39,7 +44,9 @@ def main(argv=None) -> int:
         user = args[1:]
         rest = [*defaults, *user]
         binary = str(REAL_BIN_DIR / cli)
-        if user in (["--version"], ["--help"]):
+        if entry in AGY_ENTRIES:
+            env = agy_env(dict(os.environ), home=HOME)
+        elif user in (["--version"], ["--help"]):
             # 纯元数据入口用于无凭据的镜像版本探测, 不允许夹带任务.
             from .common import filtered_env
             env, _ = filtered_env(dict(os.environ))
@@ -47,5 +54,8 @@ def main(argv=None) -> int:
             env = launch_env(HOME, dict(os.environ))
         os.execve(binary, [binary, *rest], env)
     except Exception:
-        print("FAIL agent 模板未就绪/凭据不可读, 不启动、不回退", file=sys.stderr)
+        if entry in AGY_ENTRIES:
+            print("FAIL agy 启动前置不满足, 不启动、不回退", file=sys.stderr)
+        else:
+            print("FAIL agent 模板未就绪/凭据不可读, 不启动、不回退", file=sys.stderr)
         return 2

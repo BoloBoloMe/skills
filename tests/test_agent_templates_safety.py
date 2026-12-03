@@ -772,12 +772,23 @@ class LifecycleTests(TemporaryCase):
                  "print_birth_state": None, "print_delivery_lines": None}
         for name, value in basic.items():
             self.stack.enter_context(mock.patch.object(self.swt, name, return_value=value))
-        for name in ("create_mother_worktree", "configure_repo", "start_daemon", "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json"):
+        for name in ("create_mother_worktree", "configure_repo", "start_daemon", "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json", "inject_agy_for_birth"):
             self.resources[name] = self.stack.enter_context(mock.patch.object(self.swt, name, side_effect=AssertionError("resource mutation before gate: " + name)))
         self.stack.enter_context(mock.patch.object(template, "load", return_value=self.bundle))
         self.stack.enter_context(mock.patch.object(template, "choices", return_value=[template.summary(self.bundle)]))
         self.preflight = self.stack.enter_context(mock.patch.object(template, "preflight"))
         self.image_gate = self.stack.enter_context(mock.patch.object(template, "image_compatible"))
+        # agy 支持门禁与新镜像同属镜像外部边界, 与 image_compatible 一样在本套件替换.
+        self.agy_gate = self.stack.enter_context(mock.patch.object(template, "image_agy_required"))
+        # 网络计划现在先读取 agy 标签. 只补真实 Podman 进程边界, 不替换计划逻辑.
+        process_run = subprocess.run
+
+        def image_label(command, **kwargs):
+            if command[:3] == ["podman", "image", "inspect"] and template.AGY_SUPPORT_LABEL in command[-1]:
+                return subprocess.CompletedProcess(command, 0, "1\n", "")
+            return process_run(command, **kwargs)
+
+        self.stack.enter_context(mock.patch.object(subprocess, "run", image_label))
 
     def args(self, *, selected=True):
         values = ["birth", "--repo", str(self.repo), "--records-root", str(self.records), "--branch", "topic",
@@ -1010,6 +1021,108 @@ class LifecycleTests(TemporaryCase):
         self.assertEqual(stored["stage"], "agent-template-failed")
         self.assertEqual(stored["agent-template"]["status"], "failed")
         self.assertNotIn(KEY, json.dumps(stored))
+
+
+class AgyGateBirthTests(TemporaryCase):
+    """agy 门禁接入真实 birth 入口 (T2/item7): 只换 Podman/镜像 label 外部边界,
+    真实 image_agy_required 跑在真实 birth 里; 断言外部可观察结果 (错误文案/
+    资源零写入/记录未变), 不断言内部调用次数或顺序."""
+
+    def setUp(self):
+        super().setUp()
+        self.swt = load_script("swt_agent_agy_gate_test", "swt.py")
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.mother = self.root / "mother"
+        self.mother.mkdir()
+        self.records = self.root / "records"
+        self.runtime_file = self.records / "runtime/unit.json"
+        self.stack = contextlib.ExitStack()
+        self.addCleanup(self.stack.close)
+        basic = {"mother_path": self.mother, "resolve_pair_identity": "unit",
+                 "find_mother": (self.mother, False), "daemon_pids_for_serve_path": [],
+                 "container_exists": False, "legacy_pair_branches": [],
+                 "host_wayland_socket": None, "live_repo_containers": [],
+                 "resolve_project_slug": "unit",
+                 "prepare_image": {"ref": "fake:image", "digest": "sha256:fake", "pin": IMAGE_ID,
+                                   "verdict": "EXPLICIT"},
+                 "image_identity": {"digest": "sha256:fake", "pin": IMAGE_ID},
+                 "decision_fingerprint": {"repo": str(self.repo), "image-digest": "sha256:fake"},
+                 "print_birth_state": None, "print_delivery_lines": None}
+        for name, value in basic.items():
+            self.stack.enter_context(mock.patch.object(self.swt, name, return_value=value))
+        for name in ("create_mother_worktree", "configure_repo", "start_daemon",
+                     "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json",
+                     "inject_agy_for_birth"):
+            self.stack.enter_context(mock.patch.object(self.swt, name,
+                                                       side_effect=AssertionError("resource mutation before gate: " + name)))
+        self.stack.enter_context(mock.patch.object(template, "load", return_value=self.bundle))
+        self.stack.enter_context(mock.patch.object(template, "choices", return_value=[template.summary(self.bundle)]))
+        self.stack.enter_context(mock.patch.object(template, "preflight"))
+        self.stack.enter_context(mock.patch.object(template, "image_compatible"))
+        # 门禁后的下一个门是主机凭据读取: 用真实模板校验链可复现的固定拒绝停住.
+        self.stack.enter_context(mock.patch.object(template, "credential",
+                                                   side_effect=common.TemplateError("客户端 Key 缺失")))
+        self.agy_label = "\n"
+
+        def captured(command, **kwargs):
+            if command[:3] == ["podman", "image", "inspect"]:
+                return subprocess.CompletedProcess(command, 0, self.agy_label, "")
+            raise AssertionError("未预期的命令: " + " ".join(command))
+
+        self.stack.enter_context(mock.patch.object(template, "captured", captured))
+
+    def args(self):
+        return self.swt.parse_args(["birth", "--repo", str(self.repo), "--records-root", str(self.records),
+                                    "--branch", "topic", "--name", "testbox", "--image", "fake:image",
+                                    "--mode", "whitelist", "--hostname", "testbox", "--lan-ip", "192.0.2.10",
+                                    "--agent-template", "cliproxyapi"])
+
+    def fixed_meta_state(self):
+        meta = template.creation(self.root / "snapshot.json", self.bundle, "testbox", IMAGE_ID)
+        meta.update(status="pending", hostname="testbox")
+        return {"stage": "daemon", "repo": str(self.repo),
+                "mother": {"dir": str(self.mother), "branch": "topic"}, "mother_dir": str(self.mother),
+                "image": {"ref": "fake:image", "digest": "sha256:fake", "pin": IMAGE_ID},
+                "network": {"mode": "whitelist", "allow": [], "deny": []},
+                "agent-template": meta, "containers": []}
+
+    def test_fresh_birth_refuses_unmarked_image_before_any_resource(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(self.swt.PreconditionError) as error:
+                self.swt.birth(self.args(), self.repo)
+        self.assertIn("agy 支持标记", str(error.exception))
+        self.assertIn("不重贴旧镜像标签", str(error.exception))
+        self.assertNotIn("客户端 Key 缺失", str(error.exception), "门禁必须先于主机凭据读取")
+        self.assertFalse(self.runtime_file.exists(), "拒绝时不写创建记录")
+        self.assertFalse((self.records / "runtime/unit/agent-templates").exists())
+
+    def test_fresh_birth_with_marked_image_passes_gate_to_next_gate(self):
+        self.agy_label = "1\n"
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(self.swt.PreconditionError) as error:
+                self.swt.birth(self.args(), self.repo)
+        self.assertIn("客户端 Key 缺失", str(error.exception))
+        self.assertNotIn("agy 支持标记", str(error.exception))
+        self.assertFalse(self.runtime_file.exists())
+
+    def test_fixed_meta_reentry_without_container_keeps_original_image_path(self):
+        # Q8=A: 已固定快照的未完成 birth 即使容器未建也不强制 agy, 按原镜像补完.
+        self.swt.atomic_write_json(self.runtime_file, self.fixed_meta_state())
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(AssertionError) as error:
+                self.swt.birth(self.args(), self.repo)
+        self.assertIn("configure_repo", str(error.exception), "应走到母体配置阶段而非 agy 门禁")
+        self.assertNotIn("agy 支持标记", str(error.exception))
+
+    def test_fixed_meta_reentry_with_existing_container_skips_agy_gate(self):
+        self.swt.atomic_write_json(self.runtime_file, self.fixed_meta_state())
+        with mock.patch.object(self.swt, "container_exists", return_value=True):
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(AssertionError) as error:
+                    self.swt.birth(self.args(), self.repo)
+        self.assertIn("configure_repo", str(error.exception))
+        self.assertNotIn("agy 支持标记", str(error.exception))
 
 
 class CreateReentryTests(TemporaryCase):

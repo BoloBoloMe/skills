@@ -11,7 +11,8 @@ from pathlib import Path
 
 CONTRACT = 2
 # 容器内工具支持的动作; 镜构建时写入 /opt/swt-agent-config/agent-tool-actions 供只读能力探针.
-TOOL_ACTIONS = ("install", "check", "state", "validate")
+# token 是 agy 登录凭据副本动作, 只在带 agy 支持标记的新镜像内可用 (运行时另查 /etc/swt-agy-support).
+TOOL_ACTIONS = ("install", "check", "state", "validate", "token")
 IMAGE_ID_RE = r"sha256:[0-9a-f]{64}"
 
 
@@ -32,6 +33,26 @@ KEY_ENV = "SWT_AGENT_CLIENT_KEY"
 KEY_PATH = ".config/swt-agent/client-key.json"
 READY_PATH = ".config/swt-agent/ready.json"
 SNAPSHOT_PATH = ".config/swt-agent/snapshot.json"
+# agy 登录凭据副本 (R2/R3): 容器内与宿主同路径, 只由容器维护, 不回写宿主.
+AGY_TOKEN_REL = ".gemini/antigravity-cli/antigravity-oauth-token"
+AGY_SUPPORT_FILE = Path("/etc/swt-agy-support")
+# 登录凭据是整文件复制, 上限远小于初始化 JSON 输入上限.
+AGY_TOKEN_MAX = 1024 * 1024
+# 容器内 token/check 动作的固定拒绝文案: 宿主白名单与容器实现同源引用, 改字只改这里.
+AGY_ERR_UNSUPPORTED_IMAGE = "容器镜像无 agy 支持, 不接受凭据注入"
+AGY_ERR_EMPTY = "凭据内容为空, 不注入"
+AGY_ERR_INPUT_TOO_LARGE = "agy 凭据输入过大"
+AGY_ERR_BAD_ARGS = "agy 凭据动作参数非法"
+AGY_ERR_UNSUPPORTED_ACTION = "初始化工具仅用于契约匹配的新容器"
+AGY_ERR_SYMLINK = "客户端目录/文件不得是符号链接"
+AGY_ERR_TARGET_NOT_REGULAR = "容器 agy 凭据路径不是普通文件, 拒绝注入"
+AGY_ERR_TARGET_PERMS = "容器 agy 凭据权限不安全, 拒绝注入"
+AGY_ERR_TARGET_OWNER = "容器 agy 凭据属主不安全, 拒绝注入"
+AGY_ERR_TARGET_EXISTS = "容器 agy 凭据路径已存在, 不覆盖"
+AGY_ERR_DIR_OPEN = "容器 agy 凭据目录不能安全打开, 未写入"
+# 宿主记录的副本状态 (agy.auth, item6 状态定义一处闭合) 与容器只读探测状态.
+AGY_AUTH_STATUSES = ("absent", "injected", "exists", "updated")
+AGY_COPY_STATES = ("missing", "legal", "illegal")
 
 # 点名模型凭据/模型路由/配置路径, 不用 *_KEY 泛匹配误删业务变量.
 MODEL_ENV = frozenset("""
@@ -109,6 +130,18 @@ def client_env(env: dict[str, str], key: str, *, home: Path = HOME) -> dict[str,
                    "PI_CODING_AGENT_DIR": str(home / ".pi/agent"),
                    "CODEX_HOME": str(home / ".codex"),
                    "KIMI_CODE_HOME": str(home / ".kimi-code"), "PI_OFFLINE": "1"})
+    return result
+
+
+def agy_env(env: dict[str, str], *, home: Path = HOME) -> dict[str, str]:
+    """agy 独立启动环境 (R4): Google 订阅凭据与 CLIProxyAPI 客户端 Key 互不相干,
+    不读/不携带网关 Key, 也不被其缺失阻断. 只按明确名单处理: filtered_env 的
+    模型凭据/路由过滤与共用凭据冲突规则不变; 业务环境 (含代理) 原样继承, 不做
+    无差别删除; 文件凭据与禁自动更新由固定 AGY_ 变量强制, 继承同名值被覆盖."""
+    result, _ = filtered_env(env)
+    result.update({"HOME": str(home),
+                   "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "true",
+                   "AGY_CLI_DISABLE_AUTO_UPDATE": "true"})
     return result
 
 

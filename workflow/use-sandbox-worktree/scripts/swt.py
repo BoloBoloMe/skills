@@ -29,6 +29,7 @@ import shutil
 import shlex
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -45,7 +46,13 @@ if _SCRIPT_DIR not in sys.path:
 from agent_config import template as agent_templates
 from agent_config.common import (TemplateError, filtered_env, CONTAINER_LABEL,
                                  TOKEN_LABEL, DIGEST_LABEL, CONTRACT, IMAGE_ID_RE,
-                                 normalize_image_id)
+                                 AGY_TOKEN_REL, AGY_TOKEN_MAX, TOOL_DIR,
+                                 AGY_ERR_BAD_ARGS, AGY_ERR_DIR_OPEN, AGY_ERR_EMPTY,
+                                 AGY_ERR_INPUT_TOO_LARGE, AGY_ERR_SYMLINK,
+                                 AGY_ERR_TARGET_EXISTS, AGY_ERR_TARGET_NOT_REGULAR,
+                                 AGY_ERR_TARGET_OWNER, AGY_ERR_TARGET_PERMS,
+                                 AGY_ERR_UNSUPPORTED_ACTION, AGY_ERR_UNSUPPORTED_IMAGE,
+                                 AGY_AUTH_STATUSES, normalize_image_id)
 from env_docs import BIRTH_MARKER, DOC_FILES, render_docs, render_generation_section
 import network_update as network_maintenance
 import herdr_machine
@@ -83,6 +90,11 @@ GIT_IDENTITY_EMAIL = "921402781@qq.com"
 # D003: 每个容器预留 6 个 web 端口 8800-8805 (8800 present / 8801 navigate / 8802-8805 预留),
 # 宿主一律 0.0.0.0 动态发布 (禁回环); STATE 逐口登记, 交付包仍只列 8800.
 WEB_CONTAINER_PORTS = (8800, 8801, 8802, 8803, 8804, 8805)
+
+# Google 公开前端网段, 覆盖 agy 的 googleapis/OAuth 解析结果, 不是精确地址钉扎.
+# Google 调整网段后需更新常量; 已固定创建继续使用其记录中的默认项.
+AGY_DEFAULT_ALLOW = ("142.250.0.0/15", "172.217.0.0/16", "74.125.0.0/16")
+AGY_DEFAULT_ALLOW_REASON = "agy 官方服务 (Google 前端网段)"
 
 
 def web_port_record_key(index: int) -> str:
@@ -1779,6 +1791,296 @@ def cmd_enroll_device_key(args: argparse.Namespace) -> int:
               "  (通过后设备→容器免密, 取信会话可自动化代执行, 不再每次输密码)")
     else:
         print("[SWT] 设备侧验证: ssh bolo@<容器入口> 'echo ok'  (端口见 swt status)")
+    return 0
+
+
+# ---- agy 登录凭据副本 (R3/R4/R5/R6): 官方 agy 在容器内用文件凭据, 只共享
+# 单文件副本, 与 CLIProxyAPI 客户端 Key 完全独立; 副本归容器维护, 不回写宿主.
+
+AGY_TOKEN_TOOL = TOOL_DIR + "/runtime.py"
+AGY_TOKEN_UPDATE_KIND = "agy-auth-update"
+# 容器内 token/check 动作的固定脱敏原因: 与容器实现同源引用 common 常量 (C2), 不再手写文案.
+AGY_TOKEN_REFUSALS = frozenset({
+    AGY_ERR_UNSUPPORTED_IMAGE, AGY_ERR_EMPTY, AGY_ERR_INPUT_TOO_LARGE, AGY_ERR_BAD_ARGS,
+    AGY_ERR_SYMLINK, AGY_ERR_TARGET_NOT_REGULAR, AGY_ERR_TARGET_PERMS, AGY_ERR_TARGET_OWNER,
+    AGY_ERR_TARGET_EXISTS, AGY_ERR_DIR_OPEN, AGY_ERR_UNSUPPORTED_ACTION,
+})
+
+
+class AgySourceUnavailable(TemplateError):
+    """宿主源凭据不可用 (Q7=A): 缺失/空/不可读/权限或属主不安全/软链.
+    birth 非更新模式把它记 absent 继续交付; 专门 update 不合规前置拒绝."""
+
+
+def fixed_stderr_reason(result: subprocess.CompletedProcess, allowed: frozenset[str]) -> str:
+    """只取白名单固定脱敏原因, 不透传子进程原始输出 (字节与文本边界通用)."""
+    stderr = result.stderr or ""
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    for line in stderr.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            payload = json.loads(line)
+        except ValueError:
+            continue
+        reason = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(reason, str) and reason in allowed:
+            return reason
+    return ""
+
+
+def run_bytes(command: list[str], *, input: bytes, timeout: float = 120) -> subprocess.CompletedProcess:
+    """字节 stdin 边界 (agy 凭据原文, 与 template.operate 的 JSON 通道分工不同):
+    OSError = Podman 未启动/不可执行, 容器侧未收到请求, 未改动容器凭据;
+    超时 = 只杀死了 podman 客户端, 容器内进程可能已写入, 结果未知 (X2),
+    调用方不得把两种失败混同, 也不得自动重试覆盖."""
+    try:
+        return subprocess.run(command, input=input, capture_output=True, check=False, timeout=timeout)
+    except OSError:
+        raise TemplateError("agy 凭据注入不能执行 (Podman 未启动或不可执行), 未改动容器凭据") from None
+    except subprocess.TimeoutExpired:
+        raise TemplateError("agy 凭据注入超时, 结果未知, 须复核容器副本后再试") from None
+
+
+def read_host_agy_token(source: Path) -> bytes:
+    """宿主源凭据只读 (R3): 当前用户所有的 600 普通文件, O_NOFOLLOW 防软链与
+    检查/读取之间的替换; 任何不可用都拋 AgySourceUnavailable (固定脱敏原因),
+    内容不进日志/异常文本/报告."""
+    try:
+        fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise AgySourceUnavailable("宿主 agy 凭据缺失/不可读/是符号链接") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.getuid():
+            raise AgySourceUnavailable("宿主 agy 凭据须为当前用户所有的 600 普通文件")
+        with os.fdopen(fd, "rb", closefd=True) as stream:
+            fd = -1
+            data = stream.read(AGY_TOKEN_MAX + 1)
+    finally:
+        if fd != -1:
+            os.close(fd)
+    if not data:
+        raise AgySourceUnavailable("宿主 agy 凭据为空, 不可注入")
+    if len(data) > AGY_TOKEN_MAX:
+        raise AgySourceUnavailable("宿主 agy 凭据过大, 不注入")
+    return data
+
+
+def inject_agy_token(container_id: str, *, source: Path | None = None,
+                     overwrite: bool = False) -> str:
+    """agy 登录凭据单文件副本注入 (item1): 只经 guard/记录绑定的完整容器 ID exec,
+    不按容器名, 不扩大 Podman 权限. 宿主源校验后经 stdin 进容器同路径, 不进
+    argv/env/普通日志.
+
+    非更新模式: 宿主源不可用 (Q7=A) 记 absent 继续, 只拒绝复制该文件, 不吞
+    Podman/容器侧失败; 缺失与其他不可用原因统一报告. 更新模式: 宿主源不合规照抛
+    (agy-auth-update 前置拒绝), 容器侧首次创建回 injected, 覆盖合法副本回
+    updated. 返回 injected/exists/updated."""
+    if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{64}", container_id):
+        raise TemplateError("容器 ID 须为 64 位十六进制完整 ID, 不按名字注入")
+    path = source if source is not None else Path.home() / AGY_TOKEN_REL
+    try:
+        data = read_host_agy_token(path)
+    except AgySourceUnavailable as exc:
+        if not overwrite:
+            # Q7=A: 宿主源不可用只拒绝复制该文件, birth 继续, 交付 agy 未登录.
+            print(f"[SWT] agy: 宿主凭据不可用 ({exc}), 不复制, 交付 agy 未登录", file=sys.stderr)
+            return "absent"
+        raise
+    command = ["podman", "exec", "-i", "--user", "root", container_id,
+               "uv", "run", "--no-project", "--offline", "python", AGY_TOKEN_TOOL, "token"]
+    if overwrite:
+        command.append("update")
+    result = run_bytes(command, input=data)
+    if result.returncode != 0:
+        reason = fixed_stderr_reason(result, AGY_TOKEN_REFUSALS)
+        if reason:
+            # 白名单拒绝都发生在容器侧写入之前, 未改动容器凭据这一保证成立.
+            raise TemplateError(f"agy 凭据注入被容器拒绝: {reason} (未改动容器凭据)")
+        raise TemplateError("agy 凭据注入被容器拒绝, 原因未知, 结果未知, 须复核容器副本")
+    try:
+        report = json.loads(result.stdout.decode("utf-8", "replace"))
+    except ValueError:
+        raise TemplateError("agy 凭据注入返回不可解析, 结果未知, 须复核容器副本") from None
+    if not isinstance(report, dict) or set(report) != {"status"} or report["status"] not in ("injected", "exists", "updated"):
+        raise TemplateError("agy 凭据注入报告结构不符, 结果未知, 须复核容器副本")
+    if overwrite and report["status"] == "exists":
+        raise TemplateError("agy 凭据更新未生效 (容器报告已有副本未变), 须复核容器副本")
+    return report["status"]
+
+
+def probe_agy_copy(container_id: str) -> str:
+    """只读探测容器内 agy 副本状态 (item3): 只回 missing/legal; 非法目标与
+    探测失败拋带固定脱敏原因的 TemplateError, 不写不改容器."""
+    if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{64}", container_id):
+        raise TemplateError("容器 ID 须为 64 位十六进制完整 ID, 不按名字探测")
+    result = run(["podman", "exec", "--user", "root", container_id,
+                  "uv", "run", "--no-project", "--offline", "python", AGY_TOKEN_TOOL, "token", "check"])
+    if result.returncode != 0:
+        reason = fixed_stderr_reason(result, AGY_TOKEN_REFUSALS)
+        if reason:
+            raise TemplateError(f"agy 副本探测被容器拒绝: {reason}")
+        raise TemplateError("agy 副本探测失败, 原因未知, 结果未知")
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        raise TemplateError("agy 副本探测返回不可解析, 结果未知") from None
+    if not isinstance(report, dict) or "status" not in report or report["status"] not in ("missing", "legal", "illegal"):
+        raise TemplateError("agy 副本探测报告结构不符, 结果未知")
+    if report["status"] == "illegal":
+        reason = report.get("reason") if report.get("reason") in AGY_TOKEN_REFUSALS else None
+        raise TemplateError(f"容器 agy 凭据路径非法: {reason or '原因未知'}")
+    return report["status"]
+
+
+def agy_running(container_id: str) -> bool:
+    """容器内 agy 是否仍在运行 (R6/item1): 按完整容器 ID 探测, comm 名 +
+    真实二进制路径双探测; 探测失败不当作已退出."""
+    probe = run(["podman", "exec", container_id, "sh", "-c",
+                 "pgrep -x agy >/dev/null 2>&1 || pgrep -f '[/]opt/swt-agent-bin/agy' >/dev/null 2>&1"])
+    if probe.returncode == 0:
+        return True
+    if probe.returncode == 1:
+        return False
+    raise PreconditionError("无法确认容器内 agy 已退出, 拒绝更新凭据")
+
+
+def inject_agy_for_birth(runtime: dict[str, Any], runtime_file: Path,
+                         container: dict[str, Any], image_ref: str) -> None:
+    """birth 阶段处理 agy 凭据副本 (R3/R5 + item3 + Q7/Q8): 只在 agy 支持镜像上
+    执行; 已有注入决定 (injected/exists/updated) 保留不重写不重探; 原先 absent
+    不静默补注入 (后续只能专门 update); 记录缺失时经容器只读探测从实际副本状态
+    收敛, 不依赖宿主源仍在; 宿主源不可用记 absent 继续 birth. 既有旧镜像容器
+    不注入也不写记录, resume 流程不变."""
+    record = container["record"]
+    try:
+        supported = agent_templates.image_agy_supported(image_ref)
+    except TemplateError as exc:
+        raise SwtError(3, "PARTIAL", f"agy 支持标记探测不能执行, 结果未知 ({exc}), 请复核后重入") from None
+    if not supported:
+        print("[SWT] agy: 容器镜像无 agy 支持, 不注入凭据 (既有旧容器, 保持原流程)", file=sys.stderr)
+        return
+    agy_meta = record.get("agy") if isinstance(record.get("agy"), dict) else None
+    if agy_meta and agy_meta.get("auth") in AGY_AUTH_STATUSES:
+        auth = agy_meta["auth"]
+        if auth == "absent":
+            print("[SWT] agy: 此前未注入 (absent), 重入不补注入; 须先准备合规宿主源, 再用 agy-auth-update 补", file=sys.stderr)
+        else:
+            print(f"[SWT] agy: 保留已有凭据副本状态={auth} (重入不改凭据)", file=sys.stderr)
+        return
+    container_id = record.get("podman-id")
+    if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{64}", container_id):
+        raise SwtError(3, "PARTIAL", "容器记录缺完整容器 ID, 不按名字注入凭据")
+    try:
+        copy_state = probe_agy_copy(container_id)
+    except TemplateError as exc:
+        raise SwtError(3, "PARTIAL", str(exc)) from None
+    if copy_state == "legal":
+        # 注入成功但记录落盘前失败的重入: 从容器实际合法副本收敛, 不覆盖不重读宿主源.
+        record["agy"] = {"auth": "exists"}
+        upsert_container_record(runtime, record, runtime_file)
+        print("[SWT] agy: 容器已有合法凭据副本, 记录收敛为 exists (不覆盖)", file=sys.stderr)
+        return
+    status = template_call(inject_agy_token, container_id, partial=True)
+    record["agy"] = {"auth": status}
+    upsert_container_record(runtime, record, runtime_file)
+    if status == "absent":
+        print("[SWT] agy: 宿主无可用凭据文件, 容器内 agy 未登录 (须先准备合规宿主源, 再用 agy-auth-update 补注入)", file=sys.stderr)
+    elif status == "injected":
+        print("[SWT] agy: 登录凭据副本已注入 (容器内 600, 归容器维护, 不回写宿主)", file=sys.stderr)
+    elif status == "exists":
+        print("[SWT] agy: 容器已有登录凭据副本, 重入未覆盖", file=sys.stderr)
+
+
+def agy_auth_update(args: argparse.Namespace, repo: Path) -> int:
+    """agy-auth-update (R6/item1/item2/item5): 只更新指定且已支持 agy 的容器,
+    目标须完整 ID/仓库/母体/记录/能力绑定吻合, DECIDE 收据确认后按 guard 返回的
+    完整容器 ID 经 stdin 写入; 不批量, 不给旧容器补装, 不自动启动停止中的容器,
+    要求容器内 agy 已退出. 宿主源/容器目标不合规前置拒绝 (exit 2), 保留容器原
+    副本; 首次补入与覆盖结果分开表述 (injected/updated), 不虚报未生效; 超时/
+    不可解析按结果未知措辞, 不自动重试覆盖."""
+    records_root = args.records_root.expanduser().resolve()
+    if not args.name:
+        raise PreconditionError("agy-auth-update 须显式 --name 指定唯一容器, 不批量")
+    located = locate_pair_runtime(records_root, repo, branch=args.branch, container=args.name)
+    if located is None:
+        raise PreconditionError("没有 runtime 记录, 请先 birth")
+    runtime_file, runtime = located
+    identity = runtime_file.stem
+    template_meta = runtime.get("agent-template")
+    if template_meta and template_meta.get("status") != "verified":
+        raise PreconditionError("目标容器模板初始化未完成, 不更新 agy 凭据")
+    record = next((item for item in runtime.get("containers", [])
+                   if isinstance(item, dict) and item.get("name") == args.name), None)
+    if record is None or record.get("retired"):
+        raise PreconditionError("目标不在本对有效容器记录中, 不操作旧容器/不批量")
+    agy_meta = record.get("agy")
+    if not isinstance(agy_meta, dict) or not agy_meta.get("auth"):
+        raise PreconditionError("容器记录无 agy 能力绑定, agy-auth-update 不给旧容器补装")
+    try:
+        detail = inspect_container(args.name)
+    except SwtError as exc:
+        raise PreconditionError("目标容器不存在或不可 inspect") from exc
+    container_id = template_call(agent_templates.guard, detail, runtime, record)
+    image_id = normalize_image_id(detail.get("Image"))
+    try:
+        supported = agent_templates.image_agy_supported(image_id) if image_id else False
+    except TemplateError as exc:
+        raise PreconditionError(f"无法确认容器镜像 agy 支持 (探测不能执行, 结果未知: {exc}), 拒绝更新") from None
+    if not supported:
+        raise PreconditionError("容器实际镜像缺 agy 支持标记, 拒绝更新")
+    state_info = detail.get("State") if isinstance(detail.get("State"), dict) else {}
+    if state_info.get("Status") != "running":
+        raise PreconditionError("目标容器未运行, agy-auth-update 不自动启动; 请先 resume")
+    if agy_running(container_id):
+        raise PreconditionError("容器内 agy 仍在运行, 请先退出 agy 再更新凭据")
+    source = Path.home() / AGY_TOKEN_REL
+    try:
+        source_info = os.lstat(source)
+    except OSError:
+        raise PreconditionError("宿主无 agy 凭据文件, 无从更新") from None
+    if not stat.S_ISREG(source_info.st_mode):
+        raise PreconditionError("宿主 agy 凭据须为普通文件, 拒绝软链/其他形态")
+    # 指纹只用大小/修改时间等元数据, 不含 Token 内容或摘要 (R6 脱敏边界).
+    fingerprint = {"repo": str(repo.resolve()), "identity": identity, "container": args.name,
+                   "podman-id": record.get("podman-id"),
+                   "source": {"size": source_info.st_size, "mtime-ns": source_info.st_mtime_ns}}
+    stale = bool(receipt_files(records_root, identity, AGY_TOKEN_UPDATE_KIND)
+                 and matching_receipt(records_root, identity, AGY_TOKEN_UPDATE_KIND, fingerprint) is None)
+    if stale:
+        # 旧收据绑定的是已变化的源/目标状态, 过期后重新出 DECIDE.
+        expire_receipts(records_root, identity, AGY_TOKEN_UPDATE_KIND, fingerprint)
+    pending = decision_pending(
+        records_root, identity, AGY_TOKEN_UPDATE_KIND, fingerprint,
+        bool(args.confirm) and matching_receipt(records_root, identity, AGY_TOKEN_UPDATE_KIND, fingerprint) is not None,
+        f"将写入容器 {args.name} 的 agy 登录凭据副本 (已有副本则覆盖; 宿主源单文件, 容器内 600; 前提: agy 已退出)",
+        "目标/凭据源状态已变化, 请重新确认",
+        ["--confirm"], stale,
+    )
+    if pending:
+        kind, question, options = pending
+        receipt = matching_receipt(records_root, identity, kind, fingerprint)
+        if receipt is None:
+            receipt = create_receipt(records_root, identity, kind, fingerprint, options)
+        print(decision_line(receipt, kind, question, options))
+        print("[SWT] agy-auth-update: 等待确认, 带 --confirm 重跑", file=sys.stderr)
+        return 1
+    try:
+        status = inject_agy_token(container_id, overwrite=True)
+    except AgySourceUnavailable as exc:
+        raise PreconditionError(f"宿主 agy 凭据不合规, 拒绝更新, 保留容器原副本: {exc}") from None
+    except TemplateError as exc:
+        # 统一拒绝语义 (exit 2): 容器侧拒绝保留原副本; 超时/不可解析按结果未知措辞.
+        raise PreconditionError(str(exc)) from None
+    agy_meta["auth"] = status
+    upsert_container_record(runtime, record, runtime_file)
+    if status == "injected":
+        print(f"[SWT] agy: 容器 {args.name} 原无副本, 已首次注入 (容器内 600)")
+    else:
+        print(f"[SWT] agy: 容器 {args.name} 已有副本, 已覆盖更新 (容器内 600)")
     return 0
 
 
@@ -3582,6 +3884,9 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
             if reentry is not None:
                 return reentry
             record = next(r for r in runtime_existing["containers"] if r.get("name") == args.name)
+            agy_meta = record.get("agy") if isinstance(record.get("agy"), dict) else None
+            if agy_meta:
+                print(f"[SWT] agy: 登录凭据副本状态={agy_meta.get('auth')} (重入未重装未覆盖)", file=sys.stderr)
             ensure_herdr_machine(records_root, runtime_file.stem, runtime_existing, runtime_file, record)
             print_delivery_lines("birth: 已就绪 (固定模板未重装)", record.get("ssh-port"), record.get("vnc-port"),
                                  record.get("display"), Path(record["ssh_private_key"]) if record.get("ssh_private_key") else None,
@@ -3618,6 +3923,20 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
             raise PreconditionError("同一次创建的镜像已固定, 不允许重入换镜像")
     else:
         image = mark_newer_available(prepare_image(args, repo, records_root), runtime_existing)
+    if args.mode == "whitelist":
+        # 仅新创建按已解析的不可变镜像 ID 识别 agy 标签. 默认项随本次镜像记录固定,
+        # 重入不用当前常量重算, 也不给旧创建/旧镜像追补网络权限.
+        if not fixed_meta and image.get("pin") and template_call(
+                agent_templates.image_agy_supported, image_reference(image)):
+            image["agy-default-allow"] = list(AGY_DEFAULT_ALLOW)
+        defaults = image.get("agy-default-allow", [])
+        if defaults:
+            allow_reasons = dict(allow_reasons or {})
+            for entry in defaults:
+                if entry not in args.allow:
+                    args.allow.append(entry)
+                # 用户显式用途原样保留, 不被默认文案覆盖.
+                allow_reasons.setdefault(entry, AGY_DEFAULT_ALLOW_REASON)
     network_input = {"mode": args.mode, "allow": list(args.allow), "deny": list(args.deny)}
     if allow_reasons is not None:
         network_input["allow-reasons"] = allow_reasons
@@ -3726,6 +4045,11 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
     # 预检与正式创建共用同一本地不可变镜像 ID.
     image_ref = image_reference(image)
     template_call(agent_templates.image_compatible, image_ref)
+    # R1/R2 + Q8=A: 全新创建 (无 fixed_meta) 必须用带 agy 支持标记的镜像, 缺标记
+    # 即拒绝; 改造前已固定快照的未完成 birth 按原镜像/配置补完 (即使容器还没建),
+    # 已有容器重入也不受影响, 旧流程例外已写入文档, 不是新沙盒可选开关.
+    if not fixed_meta:
+        template_call(agent_templates.image_agy_required, image_ref)
     if fixed_meta and not container_exists(args.name):
         # 固定快照重入且正式容器还没建: 先用固定快照补一次镜像内预检.
         # 已有容器的重入不再跑, 不影响旧容器 resume/重入.
@@ -3896,6 +4220,8 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
             assert_container_clone(container, key, branch, remote, mother_dir)
             container["record"]["clone-ready"] = True
             upsert_container_record(runtime, container["record"], runtime_file)
+        # agy 凭据副本与模板初始化相互独立 (R4): 先注入, 失败即 PARTIAL 可重入.
+        inject_agy_for_birth(runtime, runtime_file, container, image_ref)
         initialize_agent_template(runtime, runtime_file, container["name"])
         # ISSUE-03 D018 (BR-009): 标 born 前校验三份提示词与四份小抄确实挂进容器.
         verify_env_mounts(container["name"])
@@ -3984,6 +4310,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     subparsers.choices["terminate"].add_argument("--branch")
     subparsers.choices["terminate"].add_argument("--name")
     subparsers.choices["terminate"].add_argument("--force", action="store_true")
+    agy_update = subparsers.add_parser(
+        "agy-auth-update",
+        help="更新指定且已支持 agy 的容器登录凭据副本 (单容器, 需 --confirm 确认)")
+    agy_update.add_argument("--repo")
+    agy_update.add_argument("--records-root", type=Path,
+                            default=Path.home() / ".agents" / "sandbox-worktree")
+    agy_update.add_argument("--branch")
+    agy_update.add_argument("--name", required=True,
+                            help="目标容器名 (必填, 不批量)")
+    agy_update.add_argument("--confirm", action="store_true")
     subparsers.choices["birth"].add_argument("--display-continue", action="store_true",
                                              help="显示栈验证失败后选择继续 (显示栈降级)")
     subparsers.choices["birth"].add_argument("--display-recheck", action="store_true",
@@ -4228,6 +4564,7 @@ def podman_container_state(
                 **web_ports,
                 "display": retired_record.get("display"),
                 "agent-template": retired_record.get("agent-template"),
+                "agy": retired_record.get("agy"),
                 "herdr-machine": retired_record.get("herdr-machine"),
                 "headed-script": retired_record.get("headed-script"),
                 "network-ip": network_ip,
@@ -5642,6 +5979,14 @@ def list_sandbox(args: argparse.Namespace) -> int:
                 access_entries.append(f"Herdr machine: 未接线/失败, {action}; "
                                       + str(machine.get("reason") or "旧记录尚未登记"))
             access_entries.append("登录密码: sandbox (SSH 登录, noVNC 本身无密码)")
+            agy_meta = record.get("agy")
+            if isinstance(agy_meta, dict) and agy_meta.get("auth") in AGY_AUTH_STATUSES:
+                if agy_meta["auth"] == "absent":
+                    access_entries.append("agy 凭据副本: 未注入 (宿主源不可用或未注入, agy 未登录; 先准备合规宿主源, 再用 agy-auth-update 补注入)")
+                else:
+                    access_entries.append(f"agy 凭据副本状态: {agy_meta['auth']} (仅副本状态, 不代表 Google 登录或续期已验证)")
+            else:
+                access_entries.append("agy 凭据副本: 未知 (旧记录无状态, 不代表未登录)")
             if record.get("clone_dir"):
                 access_entries.append(f"容器代码路径: {record['clone_dir']}")
             mother_meta = runtime.get("mother")
@@ -6089,6 +6434,13 @@ def main(argv: list[str]) -> int:
                 for command in MUTATING_COMMANDS:
                     require_command(command)
                 return terminate(args, repo)
+            if args.command == "agy-auth-update":
+                for command in ("podman", "uv"):
+                    try:
+                        require_command(command)
+                    except SwtEnvError as exc:
+                        raise PreconditionError(exc.message) from None
+                return agy_auth_update(args, repo)
             raise PreconditionError(f"NOT-IMPLEMENTED {args.command}")
         finally:
             lock.close()

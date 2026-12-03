@@ -1,14 +1,17 @@
 """仅在带契约的新容器内运行. stdin 是唯一凭据入口, 错误不含原文.
 
 动作: install (写固定客户端配置/凭据) / check (只验收已装配置) / state (只报告
-是否已安装) / validate (只读模板预检, 不落任何文件).
+是否已安装) / validate (只读模板预检, 不落任何文件) /
+token [update|check] (agy 登录凭据副本注入/指定更新/只读探测, 仅 agy 支持镜像内可用).
 """
 from __future__ import annotations
 
 import json
+import errno
 import os
 import pwd
 import re
+import secrets
 import stat
 import subprocess
 import sys
@@ -18,8 +21,14 @@ import urllib.request
 from pathlib import Path
 
 from . import pi
-from .common import (CONTRACT, HOME, KEY_PATH, READY_PATH, SNAPSHOT_PATH, TOOL_ACTIONS,
-                     TemplateError, client_env, pretty, private_json, safe_write, valid_key)
+from .common import (AGY_ERR_BAD_ARGS, AGY_ERR_DIR_OPEN, AGY_ERR_EMPTY,
+                     AGY_ERR_INPUT_TOO_LARGE, AGY_ERR_SYMLINK, AGY_ERR_TARGET_EXISTS,
+                     AGY_ERR_TARGET_NOT_REGULAR, AGY_ERR_TARGET_OWNER,
+                     AGY_ERR_TARGET_PERMS, AGY_ERR_UNSUPPORTED_ACTION,
+                     AGY_ERR_UNSUPPORTED_IMAGE, AGY_SUPPORT_FILE, AGY_TOKEN_MAX,
+                     AGY_TOKEN_REL, CONTRACT, HOME, KEY_PATH, READY_PATH, SNAPSHOT_PATH,
+                     TOOL_ACTIONS, TemplateError, client_env, pretty, private_json,
+                     safe_write, valid_key)
 from .template import read_json, validate_snapshot
 
 REAL_BIN_DIR = Path("/opt/swt-agent-bin")
@@ -37,7 +46,7 @@ def checked_path(home: Path, relative: str, *, create: bool = False, owner=None)
         if parent != home and home not in parent.parents:
             continue
         if parent.is_symlink():
-            raise TemplateError("客户端目录/文件不得是符号链接")
+            raise TemplateError(AGY_ERR_SYMLINK)
     if create:
         parent = path.parent
         parents = []
@@ -192,6 +201,174 @@ def check_payload(payload: dict, home: Path, owner: tuple[int, int], *, clients=
             "checks": ["permissions", "config", "credentials", "clients", "gateway-models"]}
 
 
+def _agy_directory_safe(info: os.stat_result, uid: int, *, in_home: bool) -> bool:
+    """探测与写入共用目录规则: HOME 起须属主 bolo 且组/他人不可写."""
+    return (stat.S_ISDIR(info.st_mode)
+            and (not in_home or (info.st_uid == uid and not stat.S_IMODE(info.st_mode) & 0o022)))
+
+
+def agy_copy_state(home: Path | None = None) -> dict:
+    """只读探测容器内 agy 副本状态 (item3/item6): 不写不改不建目录.
+    missing = 无副本; legal = 600 普通文件且属主 bolo; illegal = 软链/非常规/权限
+    或属主不安全 (带固定拒绝原因). 目录链只读逐段打开, 与写入共用属主/权限规则.
+    镜像无 agy 支持时拒绝.
+    home 缺省 None = 调用时解析 runtime.HOME (环境接缝: HOME 会被测试/诊断环境
+    重定向, 不能在函数定义时绑定, 否则探测与写入落到不同 HOME)."""
+    if home is None:
+        home = HOME
+    if not AGY_SUPPORT_FILE.is_file():
+        raise TemplateError(AGY_ERR_UNSUPPORTED_IMAGE)
+    uid = pwd.getpwnam("bolo").pw_uid
+    parent_fd = None
+    try:
+        parent_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        home_parts = home.absolute().parts[1:]
+        parts = (*home_parts, *Path(AGY_TOKEN_REL).parts[:-1])
+        for index, part in enumerate(parts):
+            next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                              dir_fd=parent_fd)
+            os.close(parent_fd)
+            parent_fd = next_fd
+            if not _agy_directory_safe(os.fstat(parent_fd), uid,
+                                       in_home=index >= len(home_parts) - 1):
+                return {"status": "illegal", "reason": AGY_ERR_DIR_OPEN}
+        info = os.stat(Path(AGY_TOKEN_REL).name, dir_fd=parent_fd, follow_symlinks=False)
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return {"status": "missing"}
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            return {"status": "illegal", "reason": AGY_ERR_SYMLINK}
+        raise
+    finally:
+        if parent_fd is not None:
+            os.close(parent_fd)
+    if stat.S_ISLNK(info.st_mode):
+        return {"status": "illegal", "reason": AGY_ERR_SYMLINK}
+    if not stat.S_ISREG(info.st_mode):
+        return {"status": "illegal", "reason": AGY_ERR_TARGET_NOT_REGULAR}
+    if stat.S_IMODE(info.st_mode) != 0o600:
+        return {"status": "illegal", "reason": AGY_ERR_TARGET_PERMS}
+    if info.st_uid != uid:
+        return {"status": "illegal", "reason": AGY_ERR_TARGET_OWNER}
+    return {"status": "legal"}
+
+
+def agy_token(data: bytes, *, overwrite: bool) -> dict:
+    """agy 登录凭据副本 (R3/R5/R6): 容器内同路径单文件, 属主 bolo, 600.
+
+    无副本时两种模式都新建并回 injected (宿主据此区分首次注入与覆盖, item2);
+    已有合法副本: 非更新模式回 exists 不覆盖, 指定更新经临时文件原子换名回
+    updated; 目标软链/非常规/权限或属主不安全时两种模式都拒绝, 保留原副本
+    (item4), 不提前当 exists 报成功.
+
+    目录链防护: 从根目录逐段以 O_DIRECTORY|O_NOFOLLOW 打开 HOME 与其下
+    两级目录, 新建目录也只经 dir_fd. 对实际句柄校验属主/权限/目录类型,
+    目标状态也在同一叶句柄下重新检查. 写入/换名/清理只用该句柄.
+    不保证目录被搬走后仍在原路径, 不覆盖 install_payload 或其他写入路径.
+    未映射的 OSError (如 EFBIG/EACCES) 仍原样抛给调用方泛化处理;
+    runtime.main 统一脱敏为 exit 2, 不保证所有异常都有固定原因.
+    """
+    if not AGY_SUPPORT_FILE.is_file():
+        raise TemplateError(AGY_ERR_UNSUPPORTED_IMAGE)
+    if not data:
+        raise TemplateError(AGY_ERR_EMPTY)
+    user = pwd.getpwnam("bolo")
+    owner = (user.pw_uid, user.pw_gid)
+    filename = AGY_TOKEN_REL.rsplit("/", 1)[-1]
+    temporary = f".agy-token-{os.getpid()}-{secrets.token_hex(8)}"
+    parent_fd = None
+    fd = -1
+    temp_created = False
+    renamed = False
+    try:
+        # 从 / 逐段打开, HOME 之前不创建/改权限; HOME 起逐段检查实际句柄.
+        parent_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        home_parts = HOME.absolute().parts[1:]
+        parts = (*home_parts, *Path(AGY_TOKEN_REL).parts[:-1])
+        for index, part in enumerate(parts):
+            in_home = index >= len(home_parts) - 1
+            try:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                  dir_fd=parent_fd)
+            except FileNotFoundError:
+                if index < len(home_parts):
+                    raise TemplateError(AGY_ERR_DIR_OPEN) from None
+                try:
+                    os.mkdir(part, 0o700, dir_fd=parent_fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                  dir_fd=parent_fd)
+                os.fchown(next_fd, *owner)
+            os.close(parent_fd)
+            parent_fd = next_fd
+            info = os.fstat(parent_fd)
+            if not _agy_directory_safe(info, owner[0], in_home=in_home):
+                raise TemplateError(AGY_ERR_DIR_OPEN)
+        os.fchmod(parent_fd, 0o700)
+        try:
+            info = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            state = {"status": "missing"}
+        else:
+            if stat.S_ISLNK(info.st_mode):
+                raise TemplateError(AGY_ERR_SYMLINK)
+            if not stat.S_ISREG(info.st_mode):
+                raise TemplateError(AGY_ERR_TARGET_NOT_REGULAR)
+            if stat.S_IMODE(info.st_mode) != 0o600:
+                raise TemplateError(AGY_ERR_TARGET_PERMS)
+            if info.st_uid != owner[0]:
+                raise TemplateError(AGY_ERR_TARGET_OWNER)
+            state = {"status": "legal"}
+        if state["status"] == "legal" and not overwrite:
+            return {"status": "exists"}
+        if state["status"] == "legal":
+            # 指定更新: 在被钉住的目录内建临时文件 -> fsync -> 目录内原子换名.
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=parent_fd)
+            temp_created = True
+            os.fchmod(fd, 0o600)
+            os.fchown(fd, *owner)
+            with os.fdopen(fd, "wb", closefd=True) as stream:
+                fd = -1
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.rename(temporary, filename, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+            renamed = True
+            return {"status": "updated"}
+        # 无副本: 全新注入, 相对名 O_EXCL|O_NOFOLLOW, 不覆盖任何既有文件.
+        fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=parent_fd)
+        os.fchmod(fd, 0o600)
+        os.fchown(fd, *owner)
+        with os.fdopen(fd, "wb", closefd=True) as stream:
+            fd = -1
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        return {"status": "injected"}
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise TemplateError(AGY_ERR_SYMLINK) from None
+        if exc.errno == errno.ENOENT:
+            raise TemplateError(AGY_ERR_DIR_OPEN) from None
+        if exc.errno == errno.EEXIST:
+            raise TemplateError(AGY_ERR_TARGET_EXISTS) from None
+        raise
+    finally:
+        # 任何失败先清临时文件 (经 dir_fd), 原/新副本语义不变, 不残留半截文件.
+        if fd != -1:
+            os.close(fd)
+        if parent_fd is not None:
+            if temp_created and not renamed:
+                try:
+                    os.unlink(temporary, dir_fd=parent_fd)
+                except OSError:
+                    pass
+            os.close(parent_fd)
+
+
 def tool_ready() -> bool:
     """容器内工具自检: 只在契约匹配的新容器内以 root 身份运行."""
     try:
@@ -210,6 +387,22 @@ def validate_only(payload) -> dict:
 def main(argv=None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
+        if args and args[0] == "token":
+            # agy 登录凭据副本: token 注入时 stdin 是凭据原文 (非 JSON), 不经 argv/env/日志.
+            if not tool_ready():
+                raise TemplateError(AGY_ERR_UNSUPPORTED_ACTION)
+            mode = args[1] if len(args) == 2 else None
+            if len(args) > 2 or mode not in (None, "update", "check"):
+                raise TemplateError(AGY_ERR_BAD_ARGS)
+            if mode == "check":
+                # 只读探测, 不读不写凭据内容.
+                print(json.dumps(agy_copy_state(), separators=(",", ":")))
+                return 0
+            raw = sys.stdin.buffer.read(AGY_TOKEN_MAX + 1)
+            if len(raw) > AGY_TOKEN_MAX:
+                raise TemplateError(AGY_ERR_INPUT_TOO_LARGE)
+            print(json.dumps(agy_token(raw, overwrite=mode == "update"), separators=(",", ":")))
+            return 0
         if len(args) != 1 or args[0] not in TOOL_ACTIONS or not tool_ready():
             raise TemplateError("初始化工具仅用于契约匹配的新容器")
         raw = sys.stdin.read(16 * 1024 * 1024 + 1)

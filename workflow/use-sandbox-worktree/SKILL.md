@@ -22,10 +22,11 @@ disable-model-invocation: true
 先只读盘点: `uv run python scripts/swt.py status --repo <主仓>`, 从 `STATE.mothers[]` 定位目标母体/容器 (多对不明先问), 按实际状态分流:
 - 未完成 `network-change` -> 先按 [network.md](reference/network.md) 恢复 (明确终结原目标仍走 `terminate`); `retired` -> 仅能 `terminate`; `birth` 初始化未完成 -> 重跑同一 `birth`; 健康运行 -> 直接复用; 运行中 `config.swt-form=false` -> 按 [ops.md](reference/ops.md) 排查 (残留 `uploadpack.hideRefs` 经 `resume` 自愈); 容器停止或桥/规则异常 -> `resume`; 无记录/idle -> `birth` (有容器无记录先报告).
 
-- **新建/补完 birth**: 必读 [birth.md](reference/birth.md), 完成母体, 网络, 镜像与模板确认后创建, 随后交付.
+- **新建/补完 birth**: 必读 [birth.md](reference/birth.md), 完成母体, 网络, 镜像与模板确认后创建, 随后交付. 全新 birth (无固定创建记录) 要求镜像带 agy 支持标记, 否则拒绝 (Q8 例外: 改造前已固定快照的未完成 birth 按原镜像/配置补完, 不强制 agy); agy 凭据副本注入规则见 [agent-templates.md](reference/agent-templates.md).
 - **恢复 resume**: `uv run python scripts/swt.py resume --repo <主仓> --name <容器名>` (先转述 DECIDE 再 `--confirm`). 按固定快照核对配置/网关/Herdr/显示 (不重装或换 Key; 显示失败降级终端), 随后交付.
 - **网络维护 network**: 必读 [network.md](reference/network.md); 项目复用清单 `<records-root>/<slug>/network-allow.conf` 仅作手工展开参考.
 - **终结 terminate**: `uv run python scripts/swt.py terminate --repo <主仓> --name <容器名>`. 未提交改动/未落母体提交/无法检查均按脏处理 (转述 DECIDE 确认 agent 已停手且同意强拆才 `--force`); 只清目标容器及其规则/Herdr/SSH/凭据/快照 (最后容器终结才收 daemon), 母体留存交 `use-worktree` skill 决定.
+- **agy 凭据更新**: `uv run python scripts/swt.py agy-auth-update --repo <主仓> --name <容器名>` (先转述 DECIDE 再 `--confirm`). 只更新指定且已支持 agy (镜像带 agy 支持标记) 的容器登录凭据副本; 目标须完整 ID/仓库/母体/记录/能力绑定吻合, 容器运行且 agy 已退出; 不批量, 不给旧容器补装, 不自动启动停止中的容器, 失败保留原副本.
 
 ## 交付与按需参考
 

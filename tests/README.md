@@ -43,6 +43,7 @@ mock env) 与纯函数归快层.
 | `scripts/net-firewall.py` (nft 黑/白名单/空间写锁) | test_swt_m04.py + test_swt_network_update.py + test_swt_network_e2e.py | e2e + 快层 |
 | `scripts/network_update.py` (白名单维护事务/收据/进程) | test_swt_network_update.py + test_swt_network_e2e.py | e2e + 快层 |
 | `scripts/image-prep.py` (镜像制备 build-base/match/build) | test_swt_m07.py | e2e |
+| `scripts/agent_config/` (模板/入口/容器内工具) 与 `scripts/swt.py` agy 部分 (agy 凭据副本/镜像门禁/`agy-auth-update`) | test_swt_agy.py + test_agent_templates.py + test_agent_templates_safety.py | 快层 (unittest 入口, Podman/进程边界替换) |
 | `scripts/swt-display.py` (登录墙/swt-vnc/noVNC) | test_swt_m09.py | e2e |
 | `general/mailbox/scripts/mailbox.py` (通用信箱 skill) | test_mailbox_*.py | 快层 (真回环) |
 | `general/mailbox/pi-extension/` / `tests/pi/mailbox/` (每会话取信/工具/场景夹具) | test_mailbox_listen_mark.py + test_mailbox_pi_identity.py + test_mailbox_audit.py | 快层, 含自动取信/关闭/同 id 多窗口, 同容器两 pi 的真实 HTTP 收信/新建/恢复 |

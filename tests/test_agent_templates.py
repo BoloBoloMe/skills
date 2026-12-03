@@ -5,10 +5,13 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 import shutil
 import stat
+import subprocess
+import re
 import sys
 import tempfile
 import tomllib
@@ -38,6 +41,72 @@ class TemplateTest(unittest.TestCase):
         cls.templates = template
         cls.common = common
         cls.image = load("swt_image_prep", SCRIPTS / "image-prep.py")
+
+    def test_generated_base_shell_and_manifest_extraction(self):
+        text = self.image.generate_base_containerfile()
+        self.assertNotIn("\x01", text)
+        self.assertNotIn("{{", text)
+        self.assertNotIn("}}", text)
+        runs = []
+        pending = None
+        for line in text.splitlines():
+            if pending is not None:
+                pending += "\n" + line
+            elif line.startswith("RUN "):
+                pending = line[4:]
+            elif line and not line.startswith("#"):
+                self.assertRegex(line, r"^(FROM|COPY|ARG|LABEL|EXPOSE|ENTRYPOINT) ")
+            if pending is not None and not line.endswith("\\"):
+                runs.append(pending)
+                pending = None
+        self.assertIsNone(pending, "RUN 续行未结束")
+        self.assertGreater(len(runs), 10)
+        for script in runs:
+            result = subprocess.run(["sh", "-n"], input=script, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        script = next(script for script in runs if "AGY-PIN-MISMATCH" in script)
+        assignments = re.findall(r"^\s*(version|url|sha512)=(.*?); \\$", script, re.M)
+        self.assertEqual([key for key, _ in assignments], ["version", "url", "sha512"])
+        manifest = '{"version":"1.5.22","url":"https://example.invalid/payload","sha512":"abc123"}'
+        extract = "manifest='" + manifest + "'\n" + "\n".join(key + "=" + value for key, value in assignments)
+        result = subprocess.run(["sh"], input=extract + '\nprintf "%s\\n" "$version" "$url" "$sha512"',
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["1.5.22", "https://example.invalid/payload", "abc123"])
+
+    def test_generated_agy_install_pin_checksum_and_marker(self):
+        text = self.image.generate_base_containerfile()
+        script = text.split("RUN set -eux;", 1)[1].split("\nLABEL ", 1)[0]
+        with tempfile.TemporaryDirectory(prefix="agy-install-") as directory:
+            root = Path(directory)
+            for name in ("bin", "real-bin", "wrappers", "etc", "tmp"):
+                (root / name).mkdir()
+            payload = root / "payload"
+            payload.write_bytes(b"fake executable fixture, not a real credential\n")
+            manifest = root / "manifest.json"
+            curl = root / "bin/curl"
+            curl.write_text('#!/bin/sh\nif [ "$2" = "-o" ]; then cp "$PAYLOAD" "$3"; else cat "$MANIFEST"; fi\n')
+            curl.chmod(0o755)
+            script = script.replace("/tmp/agy-payload", str(root / "tmp/agy-payload"))
+            script = script.replace("/tmp/antigravity", str(root / "tmp/antigravity"))
+            script = script.replace("/opt/swt-agent-bin", str(root / "real-bin"))
+            script = script.replace("/usr/local/bin", str(root / "wrappers"))
+            script = script.replace("/etc/swt-agy-support", str(root / "etc/support"))
+            env = dict(os.environ, PATH=str(root / "bin") + os.pathsep + os.environ["PATH"],
+                       PAYLOAD=str(payload), MANIFEST=str(manifest), AGY_CLI_VERSION="1.5.22")
+            checksum = hashlib.sha512(payload.read_bytes()).hexdigest()
+            for version, digest, success in (("9.9.9", checksum, False),
+                                               ("1.5.22", "0" * 128, False),
+                                               ("1.5.22", checksum, True)):
+                with self.subTest(version=version, checksum_ok=digest == checksum):
+                    manifest.write_text(json.dumps({"version": version, "url": "https://example.invalid/agy", "sha512": digest}))
+                    result = subprocess.run(["sh", "-e"], input=script, text=True,
+                                            capture_output=True, env=env)
+                    self.assertEqual(result.returncode == 0, success, result.stderr)
+                    self.assertEqual((root / "etc/support").exists(), success)
+                    if success:
+                        self.assertEqual((root / "real-bin/agy").read_bytes(), payload.read_bytes())
+                        self.assertEqual((root / "etc/support").read_text(), "1\n")
 
     def test_static_template_renders_three_clients_without_secrets(self):
         bundle = self.templates.load("cliproxyapi")

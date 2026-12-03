@@ -37,6 +37,18 @@ SLUG_SCRIPT = ROOT / "use-worktree/scripts/slug.py"
 
 LABEL_PREFIX = "run.sandbox-worktree"
 SCHEMA_VERSION = "1"
+# agy 固定版本 (R2): 唯一实测版本, 不随宿主漂移. 来源查证 (2026-12-03, 已批网络):
+# 官方 Quickstart 安装入口 https://antigravity.google/cli/install.sh (原文存档
+# /tmp/agy-evidence-rework/g9-install-sh/) 经官方 manifest 提供版本/下载地址/sha512,
+# 安装器本身无版本钉扎参数. 因此镜像构建时取官方 manifest 并校验版本与钉扎一致
+# (不一致即失败, 不安装其他版本), 摘要用 manifest 的 sha512 原样校验, 不猜 URL/包格式.
+# 清单与二进制域名 (antigravity-cli-auto-updater-...run.app) 与 antigravity.google 不同,
+# 构建需单独批准网络; 本阶段不执行构建/下载.
+AGY_CLI_VERSION = "1.5.22"
+AGY_MANIFEST_BASE_URL = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app"
+AGY_MANIFEST_PLATFORM = "linux_amd64"
+AGY_SUPPORT_LABEL = "run.sandbox-worktree.agy-support"
+AGY_SUPPORT_FILE = "/etc/swt-agy-support"
 BASE_SLUG = "base"
 DISPLAY_SLUG = "display"
 # 门禁类扩展留 host 名单 (D043 白名单心智): extensions/ 下新扩展默认随
@@ -300,6 +312,33 @@ RUN printf '2\\n' > /etc/swt-agent-template-contract \\
     && chmod 755 /usr/local/bin/codex-d \\
     && chown -R bolo:bolo /home/bolo/.codex /home/bolo/.kimi-code
 
+# 官方 Antigravity CLI (agy): 版本钉扎 + 官方 manifest sha512 校验, 禁自动更新由
+# 启动环境 AGY_CLI_DISABLE_AUTO_UPDATE 强制 (R2). 清单 URL/解析方式与校验逻辑
+# 与官方 install.sh 一致 (只读存档其文本, 不执行安装脚本); manifest 版本与钉扎
+# 不符或清单/二进制域名不可达时构建失败, 不安装其他版本. 支持标记仅在安装与
+# 校验全部成功后写入, 不给无 agy 的镜像贴标记冒充支持.
+ARG AGY_CLI_VERSION="1.5.22"
+RUN set -eux; \\
+    manifest=$(curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json") || { echo "AGY-MANIFEST-UNREACHABLE 清单域名需单独批准网络, 构建中止"; exit 1; }; \\
+    version=$(printf '%s' "$manifest" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p'); \\
+    url=$(printf '%s' "$manifest" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p'); \\
+    sha512=$(printf '%s' "$manifest" | sed -n 's/.*"sha512"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p'); \\
+    [ -n "$url" ] && [ -n "$sha512" ] || { echo "AGY-MANIFEST-BAD"; exit 1; }; \\
+    [ "$version" = "$AGY_CLI_VERSION" ] || { echo "AGY-PIN-MISMATCH manifest=$version pinned=$AGY_CLI_VERSION"; exit 1; }; \\
+    curl -fsSL -o /tmp/agy-payload "$url" || { echo "AGY-DOWNLOAD-FAILED"; exit 1; }; \\
+    echo "$sha512  /tmp/agy-payload" | sha512sum -c -; \\
+    case "$url" in \\
+      *.tar.gz*) tar -xzf /tmp/agy-payload -C /tmp antigravity; agy_binary=/tmp/antigravity ;; \\
+      *) agy_binary=/tmp/agy-payload ;; \\
+    esac; \\
+    install -m 755 "$agy_binary" /opt/swt-agent-bin/agy; \\
+    rm -rf /tmp/agy-payload /tmp/antigravity; \\
+    printf '#!/bin/sh\\nexec /usr/local/bin/uv run --no-project --offline python /opt/swt-agent-config/launch.py agy "$@"\\n' > /usr/local/bin/agy; \\
+    printf '#!/bin/sh\\nexec /usr/local/bin/uv run --no-project --offline python /opt/swt-agent-config/launch.py agy-d "$@"\\n' > /usr/local/bin/agy-d; \\
+    chmod 755 /usr/local/bin/agy /usr/local/bin/agy-d; \\
+    printf '1\\n' > /etc/swt-agy-support
+LABEL run.sandbox-worktree.agy-support="1"
+
 # F012: ssh 非交互 shell 的 PATH 须含 ~/.local/bin (herdr remote 把 binary
 # 装到 ~/.local/bin 后, 远端 shell 要能解析). sshd 对每个会话重设 PATH 为
 # 编译缺省, 镜像 ENV PATH 不生效, 必须烘进 sshd_config SetEnv.
@@ -334,6 +373,10 @@ ENTRYPOINT ["/usr/local/bin/swt-entrypoint"]
 
 
 def generate_base_containerfile() -> str:
+    # 固定版本/manifest/支持标记与生成器常量漂移时立即失败, 不生成可漂移的镜像定义.
+    if AGY_CLI_VERSION not in BASE_CONTAINERFILE or AGY_MANIFEST_BASE_URL not in BASE_CONTAINERFILE \
+            or f"{AGY_SUPPORT_LABEL}=\"1\"" not in BASE_CONTAINERFILE:
+        raise EnvError("AGY-PIN-DRIFT base Containerfile 与固定 agy 版本/manifest/支持标记不一致")
     return BASE_CONTAINERFILE
 
 
@@ -841,6 +884,11 @@ def cmd_match(args: argparse.Namespace) -> int:
         build_id = candidate["build-id"]
         if image_inspect(candidate["id"], '{{index .Labels "' + CONTRACT_LABEL + '"}}') != str(CONTRACT):
             print(f"reason=agent-contract:{build_id}")
+            continue
+        # agy 支持标记与 birth 门禁同源: 新沙盒默认要求 agy, 不产生 match REUSE
+        # 而 birth 又拒绝的矛盾 (标签随 FROM 继承, 旧 base 链的子层也没有该标记).
+        if image_inspect(candidate["id"], '{{index .Labels "' + AGY_SUPPORT_LABEL + '"}}') != "1":
+            print(f"reason=agy-support:{build_id}")
             continue
         contents_path = records_root / slug / "builds" / build_id / "contents.md"
         if not contents_path.is_file():

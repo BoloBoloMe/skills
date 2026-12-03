@@ -244,6 +244,36 @@ class TestListThreeContainers(ListCase):
 class TestListRunningEntries(ListCase):
     """TS-021 / TC-021: running+matched 容器访问入口全集 (AC-002 组装面)."""
 
+    def test_agy_new_record_and_legacy_unknown(self):
+        self.records.mkdir()
+        name = "swt-entry-a"
+        cid = "id-swt-entry-a".ljust(64, "0")
+        record = runtime_record(name, podman_id=cid)
+        fake = running_fake(name, cid, port_output(None, None, None), "")
+        for auth in ("injected", "absent", None):
+            with self.subTest(auth=auth):
+                if auth is None:
+                    record.pop("agy", None)
+                else:
+                    record["agy"] = {"auth": auth}
+                write_runtime_file(self.records, [record])
+                code, out, err = self.run_list(fake)
+                self.assertEqual(code, 0, err)
+                lines = self.parse_list(out)["containers"][0]["access-entries"]
+                agy_lines = [line for line in lines if line.startswith("agy 凭据")]
+                if auth is None:
+                    self.assertEqual(agy_lines, ["agy 凭据副本: 未知 (旧记录无状态, 不代表未登录)"])
+                elif auth == "absent":
+                    self.assertTrue(any("先准备合规宿主源" in line for line in agy_lines), lines)
+                else:
+                    self.assertTrue(any("injected" in line for line in agy_lines), lines)
+                original_run = self.m.run
+                def boundary(command, **kwargs):
+                    return original_run(command, **kwargs) if command[0] == "git" else fake(command, **kwargs)
+                with mock.patch.object(self.m, "run", boundary):
+                    observed = self.m.podman_container_state(Path("/repos/alpha"), {"containers": [record]})
+                self.assertEqual(observed[0]["agy"], None if auth is None else {"auth": auth})
+
     def test_running_container_full_entries(self):
         self.records.mkdir()
         key_path = self.records / "runtime" / "alpha" / "ssh" / "swt-entry-a.ed25519"
