@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # 代码评审
 
-开始前调用 `domain-awareness` skill 感知当前领域模型. 本 skill 对 `<基准点>...HEAD` 的变更执行独立上下文评审:
+开始前调用 `domain-awareness` skill 感知当前领域模型 (上游已透传同交付单元权威文件路径与摘要且无新增领域文档时免重探; 若现行代码或 diff 与摘要冲突, 必须重查原件). 本 skill 对 `<基准点>...HEAD` 的变更执行独立上下文评审:
 - **Code & Spec Reviewer (必跑 1 名)**: 同场分节审查规格与验证证据, 编码规范与 Fowler 坏味道, 以及测试代码红线.
 - **旧行为影响 Reviewer (按门槛加跑第 2 名)**: 当变更触碰共享接口, 数据格式或跨模块路径, 或含行为/结构改动时独立追查既有入口与旧行为破坏.
 

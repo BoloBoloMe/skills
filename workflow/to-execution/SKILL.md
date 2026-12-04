@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 1. 核对权威输入与领域上下文
 
-调用 `domain-awareness` skill 与 `verification-contract` skill. 按产物根目录 (`software-engineering-consensus` skill 约定; `navigate` 用里程碑 `output_dir` 与 `inputs`) 读取已确认的 `PRODUCT.md` 与 `TECHNICAL.md` (含 `## 验证方案`). 缺任一份先交回 `to-spec` skill; 必须遵守的约束冲突或需新增/改变决策时交回 `deliberate` skill. 标 `可调整` 的内部做法只作参考, 不升级为执行硬要求.
+调用 `domain-awareness` skill (上游已透传同交付单元权威文件路径与摘要且无冲突时免重探) 与 `verification-contract` skill. 按产物根目录 (`software-engineering-consensus` skill 约定; `navigate` 用里程碑 `output_dir` 与 `inputs`) 读取已确认的 `PRODUCT.md` 与 `TECHNICAL.md` (含 `## 验证方案`). 缺任一份先交回 `to-spec` skill; 必须遵守的约束冲突或需新增/改变决策时交回 `deliberate` skill. 标 `可调整` 的内部做法只作参考, 不升级为执行硬要求.
 
 ## 2. 按垂直切片直接起草产物
 

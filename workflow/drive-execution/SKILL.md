@@ -17,7 +17,7 @@ disable-model-invocation: true
 ## 准备步骤
 
 先确认已获明确实施授权.
-1. **核对权威输入与缺口**: 读取 `EXECUTION.md` 及其指向的 `PRODUCT.md`, `TECHNICAL.md` (含 `## 验证方案`), 按需调用 `domain-awareness` skill 与 `verification-contract` skill. 缺 `EXECUTION.md` 则需先在独立会话调用 `to-execution` skill; 每个 issue 须具备明确 `验证契约与入口`.
+1. **核对权威输入与缺口**: 读取 `EXECUTION.md` 及其指向的 `PRODUCT.md`, `TECHNICAL.md` (含 `## 验证方案`), 按需调用 `domain-awareness` skill (上游已透传同交付单元权威文件路径与摘要且无冲突时免重探) 与 `verification-contract` skill. 缺 `EXECUTION.md` 则需先在独立会话调用 `to-execution` skill; 每个 issue 须具备明确 `验证契约与入口`.
 2. **锁定评审起点**: 首次派工前确认本次评审起点 commit (我指定则解析为完整 SHA, 否则据提交历史核实, 核实不了停下报缺口), 写入 `EXECUTION.md` 的 `## 评审起点` 并由你直接提交, 返工评审沿用该起点.
 
 完成标准: 权威输入与全部 issue 契约齐备, 评审起点已解析并提交; 有缺口即停下汇报.

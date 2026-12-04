@@ -14,7 +14,7 @@ disable-model-invocation: true
 
 ## 1. 调查与同场盘问
 
-先调用 `domain-awareness` skill 与 `codebase-design` skill, 查清代码事实与关键前提, 不拿猜测开问. 按 [TEMPLATES.md](TEMPLATES.md) 两份模板的全部适用节展开范围树, 覆盖: 产品行为的正常/失败/边界情况, 必须固定的技术接口与接缝, 以及按验证方式归组的 2~5 个验证方案问题 (调用 `verification-contract` skill 核对验证方式与真实依赖底线).
+先调用 `domain-awareness` skill (上游已透传同交付单元权威文件路径与摘要且无冲突时免重探) 与 `codebase-design` skill, 查清代码事实与关键前提, 不拿猜测开问. 按 [TEMPLATES.md](TEMPLATES.md) 两份模板的全部适用节展开范围树, 覆盖: 产品行为的正常/失败/边界情况, 必须固定的技术接口与接缝, 以及按验证方式归组的 2~5 个验证方案问题 (调用 `verification-contract` skill 核对验证方式与真实依赖底线).
 
 调用 `grilling` skill 自然流动盘问, 跨产品/技术/验证随时回补:
 
