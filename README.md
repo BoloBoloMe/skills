@@ -40,9 +40,11 @@
 | [`lazy-dev`](workflow/lazy-dev/SKILL.md) | 设计与实施方法 | 用决策阶梯和实现阶梯收敛到最小且无未来负担的方案, 可用于设计和实施. |
 | [`to-execution`](workflow/to-execution/SKILL.md) | 多切片执行拆分 | 跨模块大变更或长时任务时, 直接生成 EXECUTION.md 与极简垂直切片 issues 并跑覆盖/无环机检. |
 | [`verification-contract`](workflow/verification-contract/SKILL.md) | 实施验证契约 | 按改动类型说明如何验证, 什么结果算通过, 以及要留下哪些可复查证据. |
+| [`run-regression`](workflow/run-regression/SKILL.md) | 分级回归 | 按开发阶段与 git diff 影响面分层选跑存量测试回归. |
 | [`drive-execution`](workflow/drive-execution/SKILL.md) | 多切片编排实施 | 总指挥调度多切片实施, 合并, 全量验证与代码评审返工, 不组织成品独立验证或正式验收. |
 | [`code-review`](workflow/code-review/SKILL.md) | 实施后评审 | 派独立审核者同场核查规格实现, 编码规范与测试代码红线, 按门槛加跑旧行为影响审核. |
 | [`delete-comment`](workflow/delete-comment/SKILL.md) | 代码维护 | 清理代码注释. |
+| [`delete-test`](workflow/delete-test/SKILL.md) | 测试维护 | 清理低价值, 实现耦合, 归类错位及无需长期留存的测试代码并产出补测提案. |
 | [`delete-docs`](workflow/delete-docs/SKILL.md) | 文档维护 | 清理过程文档并蒸馏长期资产. |
 | [`blast-radius`](workflow/blast-radius/SKILL.md) | 影响面风险核查 | 调查变更在 diff 之外的影响, 用真实代码证明关键安全事实并交接风险. |
 | [`follow-the-money`](workflow/follow-the-money/SKILL.md) | 资损风险核查 | 沿价值流审查变更, 检查授权, 数量和执行造成的资损风险. |

@@ -24,7 +24,7 @@ disable-model-invocation: true
 - `deliberate` (HITL): 仅方向未定或存在重大分歧时调用 `deliberate` skill 盘问固化决策; 方向已定直接进 `spec`.
 - `spec` (HITL): 调用 `to-spec` skill 同场盘问产品, 技术与验证方案并交付 `PRODUCT.md` 与 `TECHNICAL.md`.
 - `execution-plan` (AFK): 跨模块大变更或长时 AFK 任务使用, 调用 `to-execution` skill 交付 `EXECUTION.md` 与 `issues/`.
-- `implementation` (AFK): 单切片按权威输入并调用 `verification-contract` skill 端到端闭环 (真实入口验证, 持久层禁替身), 证据落盘 `<output_dir>/DEV-EVIDENCE.md` 并记评审 `<基准点>` 与目标提交; 多切片调用 `drive-execution` skill.
+- `implementation` (AFK): 单切片按权威输入并调用 `verification-contract` skill 端到端闭环 (真实入口验证, 遵守测试与持久层红线), 证据落盘 `<output_dir>/DEV-EVIDENCE.md` 并记评审 `<基准点>` 与目标提交; 多切片调用 `drive-execution` skill.
 - `verification` (AFK): 按 [独立验证与返工](reference/VERIFICATION.md) 派干净上下文非作者独立执行.
 - `task` (AFK/HITL): 目的地要求的一次性准备或基线采集操作, 不归属其他节点类型时使用.
 - `acceptance` (HITL): 唯一终点前验收节点, 制图时创建, 依赖全部必要工作.
@@ -38,7 +38,7 @@ disable-model-invocation: true
 验收是我依据已确认标准与实跑证据决定接受交付; 任何检查或验证报告都不是验收. 多会话须待其他必要工作全关闭, `unknown_seas` 已厘清且标准已确认后方可进入 `acceptance`:
 - **验收标准**: 实施或定稿前确认可观察标准 — 走 `to-spec` 以 `PRODUCT.md` `## 验收标准` 与 `(审计)` 规则为准; 其余与我敲定标准及验证方式并落盘 `docs/changes/<feature-slug>/ACCEPTANCE.md` (未确认拟稿不算标准). 验证报告只作证据, 不改写判据.
 - **呈交与确认 (HITL)**: 只呈交本轮已有实跑原件以保证结论绑定冻结版本, 缺证据, 版本不符或覆盖不足项标 `未验证`, 不临时补跑或补造. 以"验收标准 × 实跑结果 × 证据路径"摘要表呈交, 全绿支持一句话整包确认; 仅对 `失败`, `未验证` 或有风险项逐条裁决. 任一必验项未过或未获我确认前不交付 (多会话新增节点阻塞 `acceptance`).
-- **交付与清理**: 获我确认后交付 (多会话记入 `close_summary` 并关闭 `acceptance`), 随后调用 `delete-docs` skill 清理 `docs/changes/<feature-slug>/` 临时产物并蒸馏长期资产, 长期只保留代码, 单元测试, 领域语言, ADR 与决策账本.
+- **交付与清理**: 获我确认后交付 (多会话记入 `close_summary` 并关闭 `acceptance`), 随后调用 `delete-docs` skill 清理 `docs/changes/<feature-slug>/` 临时产物并蒸馏长期资产, 长期只保留代码, 长期测试, 领域语言, ADR 与决策账本.
 
 ## 读写纪律
 

@@ -9,7 +9,7 @@ navigate 的小需求分支, 自 [MAPPING.md](MAPPING.md) "描绘边界"分流�
 ## 执行步骤
 
 1. **轻量对齐 (HITL).** 对话内直接与我敲定可观察的验收标准, 验证方式与排除项; 获我确认后原样落盘 `<产物根目录>/ACCEPTANCE.md` 作为实施, 评审与验证的共同依据, 无需另写 `PRODUCT.md`/`TECHNICAL.md`, 不重复盘问已确认内容.
-2. **直接实施与提交.** 按 `ACCEPTANCE.md` 并调用 `verification-contract` skill 端到端闭环 (真实入口验证, 持久层禁替身), 开发证据落盘 `<产物根目录>/DEV-EVIDENCE.md`, 提交实现改动并保持无未提交产品改动, 记下评审 `<基准点>` 与目标提交.
+2. **直接实施与提交.** 按 `ACCEPTANCE.md` 并调用 `verification-contract` skill 端到端闭环 (真实入口验证, 遵守测试与持久层红线), 开发证据落盘 `<产物根目录>/DEV-EVIDENCE.md`, 提交实现改动并保持无未提交产品改动, 记下评审 `<基准点>` 与目标提交.
 3. **非作者独立合验.** 派一名干净上下文的非作者子代理执行以防自证 (无可用非作者即报受阻, 不自验), 传入评审 `<基准点>`, 目标提交, `ACCEPTANCE.md`, 产物根目录与 `DEV-EVIDENCE.md`, 由其顺序直跑 (免再套娃), 完成后仅回传报告/证据路径与简短结论:
    - 调用 `code-review` skill 评审: 触碰共享接口, 数据格式或跨模块路径时必跑旧行为影响评估; 报告与 `IMPACT-REVIEW.md` 仅落盘证据/产物目录, 不提交以保持 `HEAD` 不变.
    - 调用 `verify-change` skill 按 `ACCEPTANCE.md` 独立实跑取证, 留存绑定目标提交的原件与报告.
