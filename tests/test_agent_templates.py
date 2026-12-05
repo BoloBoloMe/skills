@@ -67,12 +67,21 @@ class TemplateTest(unittest.TestCase):
         script = next(script for script in runs if "AGY-PIN-MISMATCH" in script)
         assignments = re.findall(r"^\s*(version|url|sha512)=(.*?); \\$", script, re.M)
         self.assertEqual([key for key, _ in assignments], ["version", "url", "sha512"])
-        manifest = '{"version":"1.5.22","url":"https://example.invalid/payload","sha512":"abc123"}'
+        manifest = '{"version":"1.5.24","url":"https://example.invalid/payload","sha512":"abc123"}'
         extract = "manifest='" + manifest + "'\n" + "\n".join(key + "=" + value for key, value in assignments)
         result = subprocess.run(["sh"], input=extract + '\nprintf "%s\\n" "$version" "$url" "$sha512"',
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ["1.5.22", "https://example.invalid/payload", "abc123"])
+        self.assertEqual(result.stdout.splitlines(), ["1.5.24", "https://example.invalid/payload", "abc123"])
+        self.assertIn(f"@anthropic-ai/claude-code@{self.image.CLAUDE_CODE_VERSION}", text)
+        self.assertIn("/home/bolo/.claude", text)
+        self.assertIn("/home/bolo/.gemini", text)
+        self.assertIn("ln -s /home/bolo/.agents/skills /home/bolo/.claude/skills", text)
+        entries = self.image.parse_requirements(self.image.DEFAULT_BASE_REQUIREMENTS)
+        link_entry = next(entry for entry in entries if entry.name == "claude-skills-link")
+        self.assertEqual((link_entry.op, link_entry.version), ("==", "1"))
+        self.assertIn("/home/bolo/.claude/skills", link_entry.probe)
+        self.assertIn("/home/bolo/.agents/skills", link_entry.probe)
 
     def test_generated_agy_install_pin_checksum_and_marker(self):
         text = self.image.generate_base_containerfile()
@@ -93,11 +102,11 @@ class TemplateTest(unittest.TestCase):
             script = script.replace("/usr/local/bin", str(root / "wrappers"))
             script = script.replace("/etc/swt-agy-support", str(root / "etc/support"))
             env = dict(os.environ, PATH=str(root / "bin") + os.pathsep + os.environ["PATH"],
-                       PAYLOAD=str(payload), MANIFEST=str(manifest), AGY_CLI_VERSION="1.5.22")
+                       PAYLOAD=str(payload), MANIFEST=str(manifest), AGY_CLI_VERSION="1.5.24")
             checksum = hashlib.sha512(payload.read_bytes()).hexdigest()
             for version, digest, success in (("9.9.9", checksum, False),
-                                               ("1.5.22", "0" * 128, False),
-                                               ("1.5.22", checksum, True)):
+                                               ("1.5.24", "0" * 128, False),
+                                               ("1.5.24", checksum, True)):
                 with self.subTest(version=version, checksum_ok=digest == checksum):
                     manifest.write_text(json.dumps({"version": version, "url": "https://example.invalid/agy", "sha512": digest}))
                     result = subprocess.run(["sh", "-e"], input=script, text=True,
@@ -108,17 +117,18 @@ class TemplateTest(unittest.TestCase):
                         self.assertEqual((root / "real-bin/agy").read_bytes(), payload.read_bytes())
                         self.assertEqual((root / "etc/support").read_text(), "1\n")
 
-    def test_static_template_renders_three_clients_without_secrets(self):
+    def test_static_template_renders_four_clients_without_secrets(self):
         bundle = self.templates.load("cliproxyapi")
         files = self.templates.render(bundle)
         self.assertEqual(set(files), {
             ".pi/agent/models.json", ".pi/agent/settings.overlay.json",
             ".codex/config.toml", ".codex/models.json", ".kimi-code/config.toml",
+            ".claude/settings.json",
         })
         combined = "\n".join(files.values())
         for forbidden in (
             "management_key", "ai-work", "CHANG_ZHI_AI_WORK", "auth.json",
-            "client_api_key", "!jq", "127.0.0.1:8317",
+            "client_api_key", "!jq", "127.0.0.1:8317", "ANTHROPIC_AUTH_TOKEN",
         ):
             self.assertNotIn(forbidden, combined)
         pi_models = json.loads(files[".pi/agent/models.json"])
@@ -131,9 +141,36 @@ class TemplateTest(unittest.TestCase):
         for provider in kimi["providers"].values():
             self.assertEqual(provider["api_key_env"], self.common.KEY_ENV)
             self.assertNotIn("api_key", provider)
+        claude = json.loads(files[".claude/settings.json"])
+        self.assertEqual(claude["env"]["ANTHROPIC_BASE_URL"], "http://host.containers.internal:8317")
+        self.assertEqual(claude["env"]["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"], "1")
+        self.assertEqual(claude["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "claude-opus-5")
+        self.assertEqual(claude["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"], "claude-sonnet-4-6")
+        self.assertEqual(claude["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "claude-haiku-4-5")
+        self.assertEqual(claude["model"], "claude-opus-5")
+        self.assertEqual(claude["permissions"]["defaultMode"], "bypassPermissions")
+        self.assertTrue(claude["skipDangerousModePermissionPrompt"])
         models = pi_models["providers"]["cli"]["models"]
         self.assertEqual({m["api"] for m in models}, {"openai-responses", "openai-completions"})
         self.assertIn("defaultModel", json.loads(files[".pi/agent/settings.overlay.json"]))
+
+    def test_legacy_template_without_claude_defaults_still_renders_cleanly(self):
+        bundle = self.templates.load("cliproxyapi")
+        legacy_template = json.loads(json.dumps(bundle["template"]))
+        legacy_template["defaults"].pop("claude")
+        files = self.templates.render({"template": legacy_template, "catalog": bundle["catalog"]})
+        self.assertNotIn(".claude/settings.json", files)
+
+    def test_invalid_claude_defaults_rejected(self):
+        bundle = self.templates.load("cliproxyapi")
+        bad_model = json.loads(json.dumps(bundle["template"]))
+        bad_model["defaults"]["claude"]["model"] = "bad model!"
+        with self.assertRaises(self.common.TemplateError):
+            self.templates.validate(bad_model, bundle["catalog"])
+        bad_key = json.loads(json.dumps(bundle["template"]))
+        bad_key["defaults"]["claude"]["extra"] = "nope"
+        with self.assertRaises(self.common.TemplateError):
+            self.templates.validate(bad_key, bundle["catalog"])
 
     def test_snapshot_is_immutable_and_tamper_detected(self):
         bundle = self.templates.load("cliproxyapi")
@@ -219,7 +256,8 @@ class RuntimeTest(unittest.TestCase):
                 {p for p in root.rglob("*") if p.is_file()},
                 {root / ".pi/agent/models.json", root / ".pi/agent/settings.json",
                  root / ".codex/config.toml", root / ".codex/models.json",
-                 root / ".kimi-code/config.toml", root / ".config/swt-agent/client-key.json",
+                 root / ".kimi-code/config.toml", root / ".claude/settings.json",
+                 root / ".config/swt-agent/client-key.json",
                  root / ".config/swt-agent/snapshot.json"},
             )
             self.assertEqual(0o600, stat.S_IMODE((root / ".config/swt-agent/client-key.json").stat().st_mode))

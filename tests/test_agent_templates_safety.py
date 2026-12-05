@@ -268,10 +268,15 @@ class InstallerTests(TemporaryCase):
             return subprocess.CompletedProcess(cmd, 0, KEY, KEY)
         with mock.patch.object(runtime, "HOME", self.home), mock.patch.object(runtime.subprocess, "run", fake_run), mock.patch.dict(os.environ, {}, clear=True):
             runtime.check_clients(KEY, self.owner)
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
         for cmd, kwargs in calls:
             self.assertNotIn(KEY, " ".join(cmd))
-            self.assertEqual(kwargs["env"][common.KEY_ENV], KEY)
+            if Path(cmd[0]).name == "claude":
+                self.assertEqual(kwargs["env"]["ANTHROPIC_AUTH_TOKEN"], KEY)
+                self.assertNotIn(common.KEY_ENV, kwargs["env"])
+            else:
+                self.assertEqual(kwargs["env"][common.KEY_ENV], KEY)
+                self.assertNotIn("ANTHROPIC_AUTH_TOKEN", kwargs["env"])
             self.assertNotIn("exec", cmd)
             self.assertNotIn("--print", cmd)
 
@@ -772,7 +777,7 @@ class LifecycleTests(TemporaryCase):
                  "print_birth_state": None, "print_delivery_lines": None}
         for name, value in basic.items():
             self.stack.enter_context(mock.patch.object(self.swt, name, return_value=value))
-        for name in ("create_mother_worktree", "configure_repo", "start_daemon", "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json", "inject_agy_for_birth"):
+        for name in ("create_mother_worktree", "configure_repo", "start_daemon", "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json"):
             self.resources[name] = self.stack.enter_context(mock.patch.object(self.swt, name, side_effect=AssertionError("resource mutation before gate: " + name)))
         self.stack.enter_context(mock.patch.object(template, "load", return_value=self.bundle))
         self.stack.enter_context(mock.patch.object(template, "choices", return_value=[template.summary(self.bundle)]))
@@ -1052,8 +1057,7 @@ class AgyGateBirthTests(TemporaryCase):
         for name, value in basic.items():
             self.stack.enter_context(mock.patch.object(self.swt, name, return_value=value))
         for name in ("create_mother_worktree", "configure_repo", "start_daemon",
-                     "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json",
-                     "inject_agy_for_birth"):
+                     "create_and_start_container", "migrate_legacy_pairs", "inject_auth_json"):
             self.stack.enter_context(mock.patch.object(self.swt, name,
                                                        side_effect=AssertionError("resource mutation before gate: " + name)))
         self.stack.enter_context(mock.patch.object(template, "load", return_value=self.bundle))

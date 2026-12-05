@@ -597,3 +597,13 @@
 - 安全边界: 同一个容器/daemon/Unix socket Git 桥只服务明确登记母体, 所有母体都独占; status/resume/terminate 逐仓核对, 任一仓未提交/未回流/无法检查即阻止直接终结, 保留原强拆确认. 不加 Git hooks/管理层/依赖/配置文件/镜像, 不自动提交, 不给容器真实远端/宿主 SSH 凭据. 复用既有单仓字段与流程, 只加可选子模块清单.
 - 对旧决策的修订: D008/D049/D058 的单母体服务范围扩展为本容器明确登记的主仓与子模块母体, 不扩展到共同 base-path 下其他仓库; D054 的每母体至多一个未终结容器保留并覆盖附加母体. 子模块模式用真实私有 gitdir + daemon `--strict-paths` 精确导出, Git 原生 updateInstead 回流母体.
 - 验证证据与未验证范围: [swt-submodules/VALIDATION.md](../swt-submodules/VALIDATION.md).
+
+### D062 默认内置 Claude Code, 停止复制宿主 agy 凭据, 扩展五份容器提示词 (2026-12-05)
+- 状态: 已确认, 源仓实施与快层回归验证; 镜像重建与同步部署另批.
+- 来源: 用户本次明确三项需求与逐项裁决 (2026-12-05).
+- 内容:
+  1. **Claude Code 接入本机 CLIProxyAPI**: base 镜像 (`scripts/image-prep.py`) 与冒烟镜像 (`image/Containerfile`) 默认安装固定版 `@anthropic-ai/claude-code@2.1.332` 并配 `claude` wrapper, 同时建立目录软链 `/home/bolo/.claude/skills -> /home/bolo/.agents/skills` (让 Claude Code 共享只读挂载的宿主 skill 库). 模板 `cliproxyapi` (`template.json` 升级至 `2026-12-05.1`) 新增可选 `defaults.claude` (`model`/`opus`=`claude-opus-5`, `sonnet`=`claude-sonnet-4-6`, `haiku`=`claude-haiku-4-5`, 允许使用独立于 `models.json` 的别名以便在网关侧动态改绑). 新增 `agent_config/claude.py` 渲染 `~/.claude/settings.json` (`ANTHROPIC_BASE_URL=http://host.containers.internal:8317`, `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`, `permissions.defaultMode="bypassPermissions"`, `skipDangerousModePermissionPrompt=true` 等官方文档项); 密钥原文不进快照与 `settings.json`, 由 `launch.py` 在启动 `claude` 时读取 `~/.config/swt-agent/client-key.json` 并只向子进程注入 `ANTHROPIC_AUTH_TOKEN` 与 `CLAUDE_CONFIG_DIR`. `CONTRACT` 维持 `2`, 旧快照 (无 `defaults.claude`) 仍兼容 `resume`; 旧镜像因不认识 `defaults.claude` 会在 `preflight` 自动拒收新模板.
+  2. **agy 仅安装 CLI, 不复制宿主凭据**: 移除 `birth` 阶段的 `inject_agy_for_birth`, 移除 `swt.py agy-auth-update` 子命令及容器内 `runtime.py token` 动作, 恢复"所有宿主 OAuth 均不复制到容器"的统一边界; 保留 `agy`/`agy-d` 镜像安装, `agy_env`, `run.sandbox-worktree.agy-support` 门禁及白名单默认 Google 前端网段, 并将 `AGY_CLI_VERSION` 同步更新为 `1.5.24` (对齐当前官方 manifest 与本机版本).
+  3. **五份提示词母本制**: 在 `workflow/use-sandbox-worktree/agent-prompts/` 新增 `CLAUDE.md` 与 `AGY.md` (初始为空, 同 `KIMI.md`), 更新 `ENV.md` 与 `env_docs.py`; `birth` 拼装并只读挂载 5 份提示词 (`claude_CLAUDE.md` -> `~/.claude/CLAUDE.md`, `agy_AGENTS.md` -> `~/.gemini/AGENTS.md`) 与 4 份 `~/docs/` 小抄, 并在标 `born` 前由 `verify_env_mounts` 全量校验. 镜像预建 `/home/bolo/.claude` 与 `/home/bolo/.gemini` 并归属 `bolo:bolo`.
+- 预计影响: `workflow/use-sandbox-worktree/{SKILL.md,agent-prompts/*,agent-templates/cliproxyapi/template.json,image/Containerfile,reference/*,scripts/*}`; `tests/{test_agent_templates.py,test_agent_templates_safety.py,test_swt_agy.py,test_swt_stage_env.py,test_swt_list.py,test_swt_m12.py,README.md}`
+

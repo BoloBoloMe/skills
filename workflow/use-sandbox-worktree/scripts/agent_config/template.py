@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import codex, kimi, pi
+from . import claude, codex, kimi, pi
 from .common import (CONTRACT, CONTRACT_LABEL, CONTAINER_LABEL, TOKEN_LABEL,
                      DIGEST_LABEL, TOOL_DIR, IMAGE_ID_RE, TemplateError, canonical,
                      digest, normalize_image_id, pretty, private_json, safe_write,
@@ -135,11 +135,18 @@ def _validate(template, catalog) -> None:
             if not ok:
                 raise TemplateError("Pi 兼容选项值非法")
         by_id[mid] = model
-    fields(template["defaults"], {"pi", "codex", "kimi"})
-    for agent, default in template["defaults"].items():
+    fields(template["defaults"], {"pi", "codex", "kimi"}, {"claude"})
+    for agent in ("pi", "codex", "kimi"):
+        default = template["defaults"][agent]
         fields(default, {"model", "thinking"} if agent == "pi" else {"model"})
         if default["model"] not in by_id:
             raise TemplateError("默认模型不在版本化清单中")
+    if "claude" in template["defaults"]:
+        claude_default = template["defaults"]["claude"]
+        fields(claude_default, {"model"}, {"opus", "sonnet", "haiku"})
+        for mid in claude_default.values():
+            if not isinstance(mid, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,150}", mid):
+                raise TemplateError("Claude 默认模型 ID 非法")
     default = template["defaults"]["pi"]
     if default["thinking"] not in THINKING or by_id[default["model"]].get("thinkingLevelMap", {}).get(default["thinking"], default["thinking"]) is None:
         raise TemplateError("Pi 默认思考等级不受模型支持")
@@ -215,6 +222,8 @@ def render(bundle: dict) -> dict[str, str]:
     result = {}
     for client in (pi, codex, kimi):
         result.update(client.render(bundle["template"], bundle["catalog"]))
+    if "claude" in bundle["template"]["defaults"]:
+        result.update(claude.render(bundle["template"], bundle["catalog"]))
     return result
 
 
@@ -280,7 +289,8 @@ def captured(command: list[str], **kwargs) -> subprocess.CompletedProcess:
 # 容器内工具允许透传的脱敏原因: 只认固定人话, 其余一律换成通用说明.
 CHECK_REASONS = frozenset({
     "pi 真实配置解析/凭据检查未通过", "codex 真实配置解析/凭据检查未通过",
-    "kimi 真实配置解析/凭据检查未通过", "客户端解析/凭据检查不能执行或超时",
+    "kimi 真实配置解析/凭据检查未通过", "claude 真实配置解析/凭据检查未通过",
+    "客户端解析/凭据检查不能执行或超时",
     "网关不可达/认证失败/模型清单非法, 不回退供应商", "网关没有模板声明的完整模型清单",
     "网关发生重定向, 不转发客户端 Key", "客户端配置/凭据权限或属主错误",
     "客户端模型配置与固定快照不同, 不自动覆盖", "目标存在 OAuth/其他认证数据, 不覆盖",
@@ -297,7 +307,7 @@ PARSER_REASONS = frozenset({
     "模型清单版本/格式非法", "模型清单来源须为字符串列表", "模型 ID 非法或重复",
     "模型协议/推理声明非法", "模型窗口/输出限制须为正整数", "输出限制超过总窗口",
     "模型输入类型非法", "模型价格非法", "思考等级映射非法", "未知 Pi 兼容选项",
-    "Pi 兼容选项值非法", "默认模型不在版本化清单中", "Pi 默认思考等级不受模型支持",
+    "Pi 兼容选项值非法", "默认模型不在版本化清单中", "Claude 默认模型 ID 非法", "Pi 默认思考等级不受模型支持",
     "Codex 默认模型须支持 Responses", "Codex 固定清单版本/格式非法",
     "Codex 模型标识/描述/排序字段非法", "Codex 能力字段须为布尔值",
     "Codex 工具输出截断字段非法", "Codex 固定清单含模板外模型/非 Responses 模型",
@@ -459,7 +469,7 @@ def image_agy_required(ref: str) -> None:
     已有创建记录的重入不受影响, 旧容器仍按记录恢复."""
     if not image_agy_supported(ref):
         raise TemplateError(
-            "镜像缺 agy 支持标记, 新沙盒默认要求 agy 1.5.22; "
+            "镜像缺 agy 支持标记, 新沙盒默认要求 agy 1.5.24; "
             "须经审批构建含 agy 的新 base/display/项目镜像后用 --image <ref> 重跑, 不重贴旧镜像标签冒充支持")
 
 

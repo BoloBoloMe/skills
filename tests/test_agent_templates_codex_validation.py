@@ -48,7 +48,12 @@ class CodexValidationTests(unittest.TestCase):
         self.assertEqual(commands, [[str(runtime.REAL_BIN_DIR / "codex"), "features", "list"]])
         for cmd, options in self.calls:
             self.assertNotIn(KEY, " ".join(cmd))
-            self.assertEqual(options["env"][common.KEY_ENV], KEY)
+            if Path(cmd[0]).name == "claude":
+                self.assertEqual(options["env"]["ANTHROPIC_AUTH_TOKEN"], KEY)
+                self.assertNotIn(common.KEY_ENV, options["env"])
+            else:
+                self.assertEqual(options["env"][common.KEY_ENV], KEY)
+                self.assertNotIn("ANTHROPIC_AUTH_TOKEN", options["env"])
             self.assertEqual(options["cwd"], str(self.home))
             self.assertEqual(options["user"], self.owner[0])
             self.assertEqual(options["group"], self.owner[1])

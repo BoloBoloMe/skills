@@ -11,8 +11,7 @@ from pathlib import Path
 
 CONTRACT = 2
 # 容器内工具支持的动作; 镜构建时写入 /opt/swt-agent-config/agent-tool-actions 供只读能力探针.
-# token 是 agy 登录凭据副本动作, 只在带 agy 支持标记的新镜像内可用 (运行时另查 /etc/swt-agy-support).
-TOOL_ACTIONS = ("install", "check", "state", "validate", "token")
+TOOL_ACTIONS = ("install", "check", "state", "validate")
 IMAGE_ID_RE = r"sha256:[0-9a-f]{64}"
 
 
@@ -33,31 +32,13 @@ KEY_ENV = "SWT_AGENT_CLIENT_KEY"
 KEY_PATH = ".config/swt-agent/client-key.json"
 READY_PATH = ".config/swt-agent/ready.json"
 SNAPSHOT_PATH = ".config/swt-agent/snapshot.json"
-# agy 登录凭据副本 (R2/R3): 容器内与宿主同路径, 只由容器维护, 不回写宿主.
-AGY_TOKEN_REL = ".gemini/antigravity-cli/antigravity-oauth-token"
-AGY_SUPPORT_FILE = Path("/etc/swt-agy-support")
-# 登录凭据是整文件复制, 上限远小于初始化 JSON 输入上限.
-AGY_TOKEN_MAX = 1024 * 1024
-# 容器内 token/check 动作的固定拒绝文案: 宿主白名单与容器实现同源引用, 改字只改这里.
-AGY_ERR_UNSUPPORTED_IMAGE = "容器镜像无 agy 支持, 不接受凭据注入"
-AGY_ERR_EMPTY = "凭据内容为空, 不注入"
-AGY_ERR_INPUT_TOO_LARGE = "agy 凭据输入过大"
-AGY_ERR_BAD_ARGS = "agy 凭据动作参数非法"
-AGY_ERR_UNSUPPORTED_ACTION = "初始化工具仅用于契约匹配的新容器"
-AGY_ERR_SYMLINK = "客户端目录/文件不得是符号链接"
-AGY_ERR_TARGET_NOT_REGULAR = "容器 agy 凭据路径不是普通文件, 拒绝注入"
-AGY_ERR_TARGET_PERMS = "容器 agy 凭据权限不安全, 拒绝注入"
-AGY_ERR_TARGET_OWNER = "容器 agy 凭据属主不安全, 拒绝注入"
-AGY_ERR_TARGET_EXISTS = "容器 agy 凭据路径已存在, 不覆盖"
-AGY_ERR_DIR_OPEN = "容器 agy 凭据目录不能安全打开, 未写入"
-# 宿主记录的副本状态 (agy.auth, item6 状态定义一处闭合) 与容器只读探测状态.
-AGY_AUTH_STATUSES = ("absent", "injected", "exists", "updated")
-AGY_COPY_STATES = ("missing", "legal", "illegal")
 
 # 点名模型凭据/模型路由/配置路径, 不用 *_KEY 泛匹配误删业务变量.
 MODEL_ENV = frozenset("""
 SWT_AGENT_CLIENT_KEY CLIPROXYAPI_KEY CHANG_ZHI_AI_WORK
 ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_OAUTH_TOKEN ANTHROPIC_BASE_URL
+ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL
+ANTHROPIC_DEFAULT_HAIKU_MODEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CONFIG_DIR
 ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_IDENTITY_TOKEN_FILE
 OPENAI_API_KEY OPENAI_BASE_URL OPENAI_ORG_ID OPENAI_PROJECT_ID CODEX_API_KEY CODEX_HOME
 DEEPSEEK_API_KEY NVIDIA_API_KEY GEMINI_API_KEY GOOGLE_API_KEY MISTRAL_API_KEY
@@ -130,6 +111,18 @@ def client_env(env: dict[str, str], key: str, *, home: Path = HOME) -> dict[str,
                    "PI_CODING_AGENT_DIR": str(home / ".pi/agent"),
                    "CODEX_HOME": str(home / ".codex"),
                    "KIMI_CODE_HOME": str(home / ".kimi-code"), "PI_OFFLINE": "1"})
+    return result
+
+
+def claude_env(env: dict[str, str], key: str, *, home: Path = HOME) -> dict[str, str]:
+    """Claude Code 网关启动环境: 只注入 ANTHROPIC_AUTH_TOKEN 与 CLAUDE_CONFIG_DIR,
+    不携带 SWT_AGENT_CLIENT_KEY, 同样剥离宿主模型/代理变量."""
+    result, _ = filtered_env(env)
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+        result.pop(name, None)
+    result.update({"HOME": str(home),
+                   "ANTHROPIC_AUTH_TOKEN": key,
+                   "CLAUDE_CONFIG_DIR": str(home / ".claude")})
     return result
 
 

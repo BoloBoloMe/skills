@@ -44,11 +44,12 @@ SCHEMA_VERSION = "1"
 # (不一致即失败, 不安装其他版本), 摘要用 manifest 的 sha512 原样校验, 不猜 URL/包格式.
 # 清单与二进制域名 (antigravity-cli-auto-updater-...run.app) 与 antigravity.google 不同,
 # 构建需单独批准网络; 本阶段不执行构建/下载.
-AGY_CLI_VERSION = "1.5.22"
+AGY_CLI_VERSION = "1.5.24"
 AGY_MANIFEST_BASE_URL = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app"
 AGY_MANIFEST_PLATFORM = "linux_amd64"
 AGY_SUPPORT_LABEL = "run.sandbox-worktree.agy-support"
 AGY_SUPPORT_FILE = "/etc/swt-agy-support"
+CLAUDE_CODE_VERSION = "2.1.332"
 BASE_SLUG = "base"
 DISPLAY_SLUG = "display"
 # 门禁类扩展留 host 名单 (D043 白名单心智): extensions/ 下新扩展默认随
@@ -99,6 +100,9 @@ socat>=1.7 probe="dpkg-query -W -f='${Version}' socat | cut -d: -f2-"
 iproute2>=6.0 probe="dpkg-query -W -f='${Version}' iproute2 | cut -d: -f2-"
 codex==0.162.1 probe="codex --version"
 kimi-code==2.1.1 probe="kimi --version"
+claude==2.1.332 probe="claude --version"
+claude-skills-link==1 probe='test -L /home/bolo/.claude/skills && [ "$(readlink /home/bolo/.claude/skills)" = /home/bolo/.agents/skills ] && echo 1'
+agy==1.5.24 probe="agy --version"
 swt-agent-contract==2 probe="cat /etc/swt-agent-template-contract"
 """
 
@@ -282,7 +286,7 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR=/usr/local/bin s
 RUN npm i -g @earendil-works/pi-coding-agent@1.2.0
 
 # 稳定层: 客户端版本固定; 模板契约与解析器一起验收, 不临时追 latest.
-RUN npm i -g @openai/codex@0.162.1 @moonshot-ai/kimi-code@2.1.1
+RUN npm i -g @openai/codex@0.162.1 @moonshot-ai/kimi-code@2.1.1 @anthropic-ai/claude-code@2.1.332
 
 # 稳定层: herdr (官方发布静态二进制, 不依赖 host 现状)
 RUN curl -LsSf -o /usr/local/bin/herdr https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-x86_64 \
@@ -301,8 +305,9 @@ RUN useradd --create-home --shell /bin/bash bolo \\
 COPY agent-tools/ /opt/swt-agent-config/
 LABEL run.sandbox-worktree.agent-template-contract="2"
 RUN printf '2\\n' > /etc/swt-agent-template-contract \\
-    && mkdir -p /opt/swt-agent-bin /home/bolo/.codex /home/bolo/.kimi-code \\
-    && for cli in pi codex kimi; do \\
+    && mkdir -p /opt/swt-agent-bin /home/bolo/.codex /home/bolo/.kimi-code /home/bolo/.claude /home/bolo/.gemini \\
+    && ln -s /home/bolo/.agents/skills /home/bolo/.claude/skills \\
+    && for cli in pi codex kimi claude; do \\
         ln -s "$(readlink -f /usr/local/bin/$cli)" "/opt/swt-agent-bin/$cli"; \\
         rm "/usr/local/bin/$cli"; \\
         printf '#!/bin/sh\\nexec /usr/local/bin/uv run --no-project --offline python /opt/swt-agent-config/launch.py %s "$@"\\n' "$cli" > "/usr/local/bin/$cli"; \\
@@ -310,14 +315,14 @@ RUN printf '2\\n' > /etc/swt-agent-template-contract \\
     done \\
     && printf '#!/bin/sh\\nexec /usr/local/bin/uv run --no-project --offline python /opt/swt-agent-config/launch.py codex-d "$@"\\n' > /usr/local/bin/codex-d \\
     && chmod 755 /usr/local/bin/codex-d \\
-    && chown -R bolo:bolo /home/bolo/.codex /home/bolo/.kimi-code
+    && chown -R bolo:bolo /home/bolo/.codex /home/bolo/.kimi-code /home/bolo/.claude /home/bolo/.gemini
 
 # 官方 Antigravity CLI (agy): 版本钉扎 + 官方 manifest sha512 校验, 禁自动更新由
 # 启动环境 AGY_CLI_DISABLE_AUTO_UPDATE 强制 (R2). 清单 URL/解析方式与校验逻辑
 # 与官方 install.sh 一致 (只读存档其文本, 不执行安装脚本); manifest 版本与钉扎
 # 不符或清单/二进制域名不可达时构建失败, 不安装其他版本. 支持标记仅在安装与
 # 校验全部成功后写入, 不给无 agy 的镜像贴标记冒充支持.
-ARG AGY_CLI_VERSION="1.5.22"
+ARG AGY_CLI_VERSION="1.5.24"
 RUN set -eux; \\
     manifest=$(curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json") || { echo "AGY-MANIFEST-UNREACHABLE 清单域名需单独批准网络, 构建中止"; exit 1; }; \\
     version=$(printf '%s' "$manifest" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p'); \\
@@ -375,8 +380,10 @@ ENTRYPOINT ["/usr/local/bin/swt-entrypoint"]
 def generate_base_containerfile() -> str:
     # 固定版本/manifest/支持标记与生成器常量漂移时立即失败, 不生成可漂移的镜像定义.
     if AGY_CLI_VERSION not in BASE_CONTAINERFILE or AGY_MANIFEST_BASE_URL not in BASE_CONTAINERFILE \
-            or f"{AGY_SUPPORT_LABEL}=\"1\"" not in BASE_CONTAINERFILE:
-        raise EnvError("AGY-PIN-DRIFT base Containerfile 与固定 agy 版本/manifest/支持标记不一致")
+            or f"{AGY_SUPPORT_LABEL}=\"1\"" not in BASE_CONTAINERFILE \
+            or f"@anthropic-ai/claude-code@{CLAUDE_CODE_VERSION}" not in BASE_CONTAINERFILE \
+            or "ln -s /home/bolo/.agents/skills /home/bolo/.claude/skills" not in BASE_CONTAINERFILE:
+        raise EnvError("AGY-PIN-DRIFT base Containerfile 与固定 agy/claude 版本或支持标记不一致")
     return BASE_CONTAINERFILE
 
 
@@ -709,7 +716,7 @@ def _build_child_layer(
     marker = image_inspect(parent_image_id, '{{index .Labels "' + CONTRACT_LABEL + '"}}')
     if marker != str(CONTRACT):
         raise EnvError(f"AGENT-CONTRACT 需要契约 {CONTRACT} 的新父镜像, 不复用旧 base/display")
-    if any(entry.name in {"codex-config", "pi-config", "kimi-config", "kimi-code-config"} for entry in entries):
+    if any(entry.name in {"codex-config", "pi-config", "kimi-config", "kimi-code-config", "claude-config", "claude-code-config"} for entry in entries):
         raise EnvError("MODEL-CONFIG-IN-IMAGE 模型配置只走 birth 模板, 不执行镜像静态模型配置条目")
     builds_root = records_root / slug / "builds"
     build_id = allocate_build_id(builds_root)

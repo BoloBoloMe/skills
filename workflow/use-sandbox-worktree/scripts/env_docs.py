@@ -12,8 +12,8 @@ DOC_FILES = ("identity.md", "network.md", "web-ports.md", "agents.md")
 
 _UNCONFIRMED = "未确认"
 _UNREGISTERED = "未登记"
-# default_models 整键缺席时, 三个 agent 的模型均按缺席文案渲染 (D012).
-_DEFAULT_AGENTS = ("pi", "codex", "kimi")
+# default_models 整键缺席时, 四个网关 agent 的模型均按缺席文案渲染 (D012).
+_DEFAULT_AGENTS = ("pi", "codex", "kimi", "claude")
 
 
 def _identity(facts) -> str:
@@ -115,7 +115,7 @@ def render_docs(facts) -> dict:
 
 
 def render_generation_section(facts) -> str:
-    """生成节: host 回信地址 + 4 行触发式指针, 三份提示词相同."""
+    """生成节: host 回信地址 + 4 行触发式指针, 五份提示词相同."""
     return "\n".join((
         f"## 本容器事实 ({BIRTH_MARKER})",
         f"- host 会话 sessionId: {facts.get('host_session_id') or _UNREGISTERED}",
@@ -124,6 +124,6 @@ def render_generation_section(facts) -> str:
         "- 要自证/填报容器身份 (容器名/主仓/分支/代码路径) → 读 ~/docs/identity.md",
         "- 要拼给用户的展示页 URL / 在容器内交付展示页 (起服务/架桥) → "
         "读 ~/docs/web-ports.md (已确认局域网地址与架桥配方)",
-        "- 要改 pi/codex/kimi 配置或换模型 → 读 ~/docs/agents.md (模板与默认模型)",
+        "- 要改 pi/codex/kimi/claude 配置或换模型 → 读 ~/docs/agents.md (模板与默认模型)",
         "",
     ))

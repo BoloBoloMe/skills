@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "cliproxyapi",
-  "version": "2026-12-01.1",
+  "version": "2026-12-05.1",
   "kind": "openai-gateway",
   "contract": 2,
   "base_url": "http://host.containers.internal:8317/v1",
@@ -26,6 +26,12 @@
     },
     "kimi": {
       "model": "deepseek-flash"
+    },
+    "claude": {
+      "model": "claude-opus-5",
+      "opus": "claude-opus-5",
+      "sonnet": "claude-sonnet-4-6",
+      "haiku": "claude-haiku-4-5"
     }
   }
 }

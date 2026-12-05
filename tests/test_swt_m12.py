@@ -1017,7 +1017,9 @@ class TestTS201BirthChain(SwtBirthFixture):
             self.records.glob(f"runtime/*/agent-prompts/{container['name']}"))
         for staged_name, target in (("pi_AGENTS.md", "/home/bolo/.pi/agent/AGENTS.md"),
                                     ("codex_AGENTS.md", "/home/bolo/.codex/AGENTS.md"),
-                                    ("kimi-code_AGENTS.md", "/home/bolo/.kimi-code/AGENTS.md")):
+                                    ("kimi-code_AGENTS.md", "/home/bolo/.kimi-code/AGENTS.md"),
+                                    ("claude_CLAUDE.md", "/home/bolo/.claude/CLAUDE.md"),
+                                    ("agy_AGENTS.md", "/home/bolo/.gemini/AGENTS.md")):
             staged = (staged_root / staged_name).read_bytes()
             self.assertIn("birth 生成".encode(), staged, msg=staged_name)
             got = subprocess.run(

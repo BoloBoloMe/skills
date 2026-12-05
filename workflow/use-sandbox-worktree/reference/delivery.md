@@ -16,10 +16,9 @@ birth/resume 成功或交付健康容器入口前必读. 只用目标容器的�
    | Web | 有 `web-port` 时列本机与已确认局域网 `http://<地址>:<web-port>` |
    | noVNC | 本机 `http://127.0.0.1:<vnc-port>/vnc.html?resize=scale`, 局域网 `http://<已确认host-LAN-IP>:<vnc-lan-port>/vnc.html?resize=scale`; 旧容器缺 `vnc-lan-port` 仅交本机, 说明需确认后重建才能开放局域网 |
    | 显示/窗口直飞 | 汇报 `host-display` 的 `ok/degraded/absent`; 有 headed 脚本时调用 `mailbox` skill, 以其 `reference/pull-window.md` 的模板代入实值, 附设备前提 |
-   | 凭据与路径 | 账户 `bolo`, SSH 密码 `sandbox`; 私钥/密码文件只给目标记录的 `ssh_private_key/password_file` 路径, 代码路径取 `clone_dir`, 小抄在 `~/docs/{identity,network,web-ports,agents}.md`, skill 库只读挂载; 报告可选 Maven 快照与 agy 副本状态 |
+   | 凭据与路径 | 账户 `bolo`, SSH 密码 `sandbox`; 私钥/密码文件只给目标记录的 `ssh_private_key/password_file` 路径, 代码路径取 `clone_dir`, 小抄在 `~/docs/{identity,network,web-ports,agents}.md`, skill 库只读挂载; 报告可选 Maven 快照; `agy` 仅安装 CLI, 不复制宿主登录凭据 |
    | 检查与风险 | 附步骤 2 的分项结论与风险, 提醒母体只读; 网络/显示检查范围不扩充为任务通过 |
 
-   agy 的 `agy.auth` 按 [模板与凭据](agent-templates.md#凭据注入与验收边界) 解释, 无字段标未知, 不推断旧镜像一定未登录, 不报告凭据内容或摘要.
    完成标准: 所有适用分区都有可用实值或缺项原因, 当前入口与目标绑定一致, 没有把占位符当成可直接打开的网址.
 
 pi 的 `/list-sandbox` 可按同分区查阅详情且不注入 LLM 上下文.
