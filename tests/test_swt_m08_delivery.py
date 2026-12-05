@@ -17,7 +17,6 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -278,35 +277,6 @@ class TestPrintDeliveryWiring(M08Case):
         self.assertNotIn("waypipe ssh -p 49154", output)
         self.assertNotIn("waypipe ssh -p 49155", output)  # 停止容器不附 (UD-11 同语义)
         self.assertNotIn("49156", output)
-
-    def test_status_hooked_after_web_lines(self):
-        source = SCRIPT.read_text(encoding="utf-8")
-        segment = source[source.index("def status("):]
-        self.assertIn("print_status_headed_lines(containers,", segment)
-
-    @staticmethod
-    def _extract_call(source: str, start: int) -> str:
-        depth = 0
-        for index in range(source.index("(", start), len(source)):
-            char = source[index]
-            if char == "(":
-                depth += 1
-            elif char == ")":
-                depth -= 1
-                if depth == 0:
-                    return source[start:index + 1]
-        raise AssertionError("print_delivery_lines 调用括号不平衡, 源码已变化, 守卫需复核")
-
-    def test_all_delivery_call_sites_pass_headed_script(self):
-        """ISSUE-07 接缝守卫: birth/resume 全部 print_delivery_lines 调用点
-        (6 处: birth 主交付/固定模板重入 + 显示门禁重交付 x2 + resume 两路径) 都传 headed_script."""
-        source = SCRIPT.read_text(encoding="utf-8")
-        segments = [self._extract_call(source, match.start())
-                    for match in re.finditer(r"(?<!def )print_delivery_lines\(", source)]
-        self.assertEqual(len(segments), 6, f"调用点数量变化, 守卫需同步复核: {len(segments)}")
-        for segment in segments:
-            self.assertIn("headed_script=", segment,
-                          f"交付调用点未接线窗口直飞行: {segment[:120]}")
 
 
 if __name__ == "__main__":

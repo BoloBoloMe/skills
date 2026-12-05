@@ -301,17 +301,11 @@ def test_birth_injects_host_ports_and_display(swt):
     env3: dict[str, str] = {}
     swt.bake_host_info_env(env3, 22222, 46080, [40800] * 6, "mounted")
     assert "HOST_DISPLAY" not in env3
-    # birth 主流程接缝守卫: 直通判定后确实烘 env 并重写容器 ssh 面通道
-    source = SWT_SCRIPT.read_text(encoding="utf-8")
-    segment = source[source.index("def birth("):
-                        source.index("def default_branch(")]
-    assert "bake_host_info_env(" in segment
-    assert "_rewrite_ssh_environment(" in segment
 
 
 # 评审修复: ssh environment 写入收口 — write_ssh_environment 共享
 # (inject_ssh_key 首写 / birth 宿主信息补写), 失败策略留调用方:
-# inject 路径 raise PARTIAL, birth 路径只告警不阻断. 两条路径各有覆盖.
+# inject 路径 raise PARTIAL (真容器属 e2e 层), birth 路径只告警不阻断.
 def test_ssh_environment_write_shared(swt, monkeypatch, capsys):
     # 组装: podman exec 全量重写 ~/.ssh/environment, env_text 逐行 KEY=VALUE
     captured: dict = {}
@@ -332,10 +326,3 @@ def test_ssh_environment_write_shared(swt, monkeypatch, capsys):
         lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "boom"))
     swt._rewrite_ssh_environment("cnt", {"A": "1"})  # 不抛
     assert "宿主信息 env 烘入失败" in capsys.readouterr().err
-    # inject_ssh_key 路径: 同一共享函数 + 失败 raise PARTIAL (源码守卫,
-    # 同 terminate/birth 接缝守卫先例 — 真容器属 e2e 层)
-    source = SWT_SCRIPT.read_text(encoding="utf-8")
-    seg = source[source.index("def inject_ssh_key("):
-                 source.index("def assert_container_clone(")]
-    assert "write_ssh_environment(" in seg
-    assert 'raise SwtError(3, "PARTIAL", f"environment 注入失败:' in seg

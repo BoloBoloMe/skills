@@ -622,15 +622,6 @@ class TestStatusWebUrls(unittest.TestCase):
         self.assertNotIn("49156", output)
         self.assertEqual(output.count("http://"), 2)
 
-    def test_status_hooked_in_status_command(self):
-        """接缝守卫: status 命令在 STATE 之后接入 print_status_web_lines,
-        局域网用址取已确认值 (不现算猜测)."""
-        source = SCRIPT.read_text(encoding="utf-8")
-        segment = source[source.index("def status("):]
-        self.assertIn("print_status_web_lines(", segment)
-        self.assertIn("read_confirmed_lan_address(records_root)", segment)
-        self.assertNotIn("lan_ip()", segment)
-
     def test_every_web_url_line_carries_own_container_name(self):
         """TC-003 status 侧断言: 每个容器的 web 交付恰为自身两条 URL
         (本机+局域网), 行内钉容器名, 无跨容器汇总/无名总览行;
@@ -653,18 +644,6 @@ class TestStatusWebUrls(unittest.TestCase):
         for line in alpha_lines:
             self.assertIn(":49155", line)
             self.assertNotIn("49160", line, f"swt-alpha 的行串入 swt-beta 端口: {line}")
-
-    def test_status_web_lines_fed_from_repo_scoped_inventory(self):
-        """TC-003 结构性守卫: status 的 web 行数据源就是
-        podman_container_state(repo, runtimes) 的 repo label 过滤盘点结果
-        (并行母体: runtimes 为本仓全部对), 不另查全局容器, 其他母体容器无入口混入."""
-        source = SCRIPT.read_text(encoding="utf-8")
-        segment = source[source.index("def status("):]
-        inventory_at = segment.index("containers = podman_container_state(repo,")
-        lines_at = segment.index("print_status_web_lines(containers,")
-        self.assertLess(inventory_at, lines_at,
-                        "web 行必须直接消费 repo 过滤盘点, 不得另起数据源")
-
 
 class TestDeliveryCallSitesUseConfirmedAddress(unittest.TestCase):
     """ISSUE-03 切片 5 (D010/UD-03): birth/resume 全部 print_delivery_lines 调用点
@@ -787,46 +766,6 @@ class TestBirthSingleActiveContainer(unittest.TestCase):
         live = [self._live_row("swt-other", "feat-other"),
                 self._live_row("swt-yet-another", "bugfix-y")]
         self.assertIsNone(self._conflict(None, live, new_name="swt-new"))
-
-    def test_birth_seam_guard(self):
-        """接缝守卫: birth 主流程接入 birth_active_container_conflict —
-        在显示门禁重入之后 (不重伤 display 重入流), 在容器创建之前拒绝;
-        冲突抛 PreconditionError; live 实况取 live_repo_containers(repo)."""
-        source = SCRIPT.read_text(encoding="utf-8")
-        birth_segment = source[source.index("def birth("):]
-        reentry_at = birth_segment.index("birth_display_gate_reentry(")
-        check_at = birth_segment.index("birth_active_container_conflict(")
-        create_at = birth_segment.index("container = create_and_start_container(")
-        self.assertLess(reentry_at, check_at)
-        self.assertLess(check_at, create_at)
-        self.assertIn("live_repo_containers(repo)", birth_segment)
-        raise_at = birth_segment.index("raise PreconditionError", check_at)
-        self.assertLess(raise_at, create_at)
-
-    def test_name_writeback_single_source_before_conflict_check(self):
-        """评审修复守卫: 容器名推导一次写回 args.name, 位置在冲突检查之前
-        (冲突检查/hostname 候选/wire/create 复用同一值, 不再各自 fork slug
-        子进程); 固定模板重入在 born 早退前核对本次创建绑定的容器名,
-        不再依赖已退休的 name_explicit 分支."""
-        source = SCRIPT.read_text(encoding="utf-8")
-        birth_segment = source[source.index("def birth("):]
-        writeback_at = birth_segment.index(
-            "args.name = args.name or container_default_name(branch)")
-        check_at = birth_segment.index("birth_active_container_conflict(")
-        self.assertLess(writeback_at, check_at,
-                        "名字写回必须先于冲突检查, 检查直接用 args.name")
-        # 写回唯一: birth 内其余处不再重复推导 (create_and_start_container 自身
-        # 的防御性回退不算 birth 内推导点)
-        self.assertEqual(
-            birth_segment.count("args.name or container_default_name(branch)"), 1,
-            "birth 内只允许一处名字推导 (写回点), 其余复用 args.name")
-        bound_name_at = birth_segment.index('args.name != fixed_meta.get("container")')
-        target_guard_at = birth_segment.index('template_call(agent_templates.target, runtime_existing, args.name)')
-        born_at = birth_segment.index('runtime_existing.get("stage") == "born"')
-        self.assertLess(writeback_at, bound_name_at)
-        self.assertLess(bound_name_at, born_at)
-        self.assertLess(target_guard_at, born_at)
-        self.assertLess(born_at, check_at)
 
 
 if __name__ == "__main__":

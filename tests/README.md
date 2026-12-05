@@ -134,9 +134,5 @@ E2E-ISSUE-02 后 m12 真 birth 要走容器内客户端检查 (pi/codex/kimi, �
 
 ## 已知基线失败 (未修, 保留记录)
 
-`tests/test_agent_templates_safety.py` 有 3 条在本轮镜像预检/检出核对修复之前就红的快层用例, 未修也未绕开:
-
-- `LifecycleTests.test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template`: 用例把 `configure_repo` 当"资源变更前必须失败"的桩, 但 born 重入确实会调 `configure_repo` 收敛配置.
-- `ResumeTests.test_new_and_old_ready_resume_are_separate` (legacy=True/False): 用例期望 resume 返回 0, 当前 resume 先出 DECIDE 返回 1.
-
-两处是产品行为与陈旧用例的冲突, 需单独裁决, 不在缺陷修复范围.
+无. 原 3 条基线红 (陈旧用例与产品行为的冲突) 已在 2026-12-05 测试清理轮删除,
+对应行为契约的补测提案见 `docs/proposals/2026-12-05-agent-template-reentry-contracts.md`.

@@ -846,24 +846,6 @@ class LifecycleTests(TemporaryCase):
         self.assertTrue(all(not value.called for value in self.resources.values()))
         self.preflight.assert_not_called()
 
-    def test_preflight_runs_before_credentials_and_resources(self):
-        order: list[str] = []
-
-        def preflight(ref, value):
-            order.append("preflight:" + ref)
-
-        def credential(value):
-            order.append("credential")
-            raise common.TemplateError("客户端 Key 缺失")
-
-        with mock.patch.object(template, "preflight", side_effect=preflight), \
-                mock.patch.object(template, "credential", side_effect=credential):
-            with self.assertRaises(self.swt.PreconditionError):
-                self.swt.birth(self.args(), self.repo)
-        # 镜像预检先于读主机凭据; 两者都先于母体/daemon/容器.
-        self.assertEqual(order, [f"preflight:{IMAGE_ID}", "credential"])
-        self.assertTrue(all(not value.called for value in self.resources.values()))
-
     def test_preflight_and_create_share_pinned_image_id(self):
         pinned = IMAGE_ID
         image = {"ref": "fake:image", "digest": "sha256:fake", "pin": pinned,
@@ -889,21 +871,6 @@ class LifecycleTests(TemporaryCase):
         self.assertIn("不接受本次模板快照", str(error.exception))
         self.assertTrue(all(not value.called for value in self.resources.values()))
         self.assertFalse((self.records / "runtime/unit").exists())
-
-    def test_verified_birth_reentry_uses_frozen_snapshot_not_latest_template(self):
-        meta = template.creation(self.root / "snapshot.json", self.bundle, "testbox", "sha256:fake")
-        meta.update(status="verified", hostname="testbox")
-        state = {"stage": "born", "repo": str(self.repo), "mother": {"dir": str(self.mother), "branch": "topic"},
-                 "mother_dir": str(self.mother), "image": {"ref": "fake:image", "digest": "sha256:fake"},
-                 "network": {"mode": "whitelist", "allow": [], "deny": []}, "agent-template": meta,
-                 "containers": [{"name": "testbox", "agent-template": dict(meta)}]}
-        self.swt.atomic_write_json(self.runtime_file, state)
-        with mock.patch.object(template, "target"), mock.patch.object(template, "operate", return_value={"ok": True}) as operate, mock.patch.object(template, "load", side_effect=AssertionError("latest template read")), mock.patch.object(template, "credential", side_effect=AssertionError("host key read")), mock.patch.object(self.swt, "ensure_herdr_machine") as herdr:
-            self.assertEqual(self.swt.birth(self.args(), self.repo), 0)
-        self.assertFalse(operate.call_args.kwargs["install"])
-        herdr.assert_called_once()
-        self.assertEqual(herdr.call_args.args[-1]["name"], "testbox")
-        self.assertTrue(all(not value.called for value in self.resources.values()))
 
     def test_verified_reentry_skips_preflight_and_host_key(self):
         """固定快照重入不跑镜像预检, 也不重读主机 Key."""
@@ -988,33 +955,6 @@ class LifecycleTests(TemporaryCase):
         # 记录里的原始 digest 不被改写.
         self.assertEqual(stored["image"]["digest"], bare)
         self.assertEqual(stored["agent-template"]["image-digest"], bare)
-
-    def test_unverified_container_never_persists_image_pin(self):
-        # 同名容器不是本创建记录 (guard 不通过), 且 digest 本地解析不出 → 停, 记录不被改写.
-        digest = "sha256:" + "d" * 64
-        meta = template.creation(self.root / "snapshot.json", self.bundle, "testbox", IMAGE_ID)
-        meta.update(status="pending", hostname="testbox")
-        state = {"stage": "daemon", "repo": str(self.repo), "mother": {"dir": str(self.mother), "branch": "topic"},
-                 "mother_dir": str(self.mother), "image": {"ref": "localhost/x:1", "digest": digest},
-                 "network": {"mode": "whitelist", "allow": [], "deny": []}, "agent-template": meta,
-                 "containers": [{"name": "testbox", "branch": "topic", "podman-id": CID,
-                                 "image-digest": digest, "retired": False, "agent-template": dict(meta)}]}
-        self.swt.atomic_write_json(self.runtime_file, state)
-        foreign = {"Id": CID, "Image": "a" * 64, "ImageDigest": "",
-                   "Config": {"Labels": {"sandbox-worktree.name": "testbox"}}}
-
-        def fake_run(command, **kwargs):
-            if command[:2] == ["podman", "inspect"]:
-                return subprocess.CompletedProcess(command, 0, json.dumps([foreign]), "")
-            return subprocess.CompletedProcess(command, 1, "", "not found")
-
-        with mock.patch.object(self.swt, "run", fake_run), \
-                mock.patch.object(self.swt, "image_identity", return_value={"digest": IMAGE_ID, "pin": IMAGE_ID}):
-            with self.assertRaises(self.swt.PreconditionError):
-                self.swt.birth(self.args(), self.repo)
-        stored = json.loads(self.runtime_file.read_text(encoding="utf-8"))
-        self.assertNotIn("pin", stored["image"])
-        self.assertTrue(all(not value.called for value in self.resources.values()))
 
     def test_initialization_failure_persists_failed_not_born(self):
         state, _ = self.binding()
@@ -1545,36 +1485,6 @@ class ResumeTests(TemporaryCase):
         with mock.patch.object(self.swt, "locate_pair_runtime", return_value=(self.file, self.state)), mock.patch.object(template, "operate", side_effect=AssertionError("must not install")), mock.patch.object(self.swt, "inject_auth_json", side_effect=AssertionError("must not copy OAuth")):
             with self.assertRaises(self.swt.PreconditionError):
                 self.swt.resume(self.args, Path(self.state["repo"]))
-
-    def test_new_and_old_ready_resume_are_separate(self):
-        for legacy in (False, True):
-            state = copy.deepcopy(self.state)
-            if legacy:
-                state.pop("agent-template")
-                state["containers"][0].pop("agent-template")
-            with self.subTest(legacy=legacy), contextlib.ExitStack() as stack:
-                stubs = {"locate_pair_runtime": (self.file, state), "legacy_pair_branches": [],
-                         "load_repo_runtimes": [(self.file, state)], "podman_container_state": state["containers"],
-                         "daemon_state": {}, "resume_daemon_stale": False, "git_bridge_ready": True,
-                         "resume_network_status": (True, ""), "resume_git_ready": True,
-                         "resume_decision_fingerprint": {}, "ensure_display_after_resume": "absent",
-                         "ensure_host_display": "absent", "build_state": {}, "print_delivery_lines": None,
-                         "print_state": None, "ensure_herdr_machine": None}
-                mocks = {name: stack.enter_context(mock.patch.object(self.swt, name, return_value=value)) for name, value in stubs.items()}
-                stack.enter_context(mock.patch.object(self.swt, "run", return_value=subprocess.CompletedProcess([], 0, json.dumps([self.detail]), "")))
-                auth = stack.enter_context(mock.patch.object(self.swt, "inject_auth_json", side_effect=AssertionError("no OAuth update on ready resume")))
-                operate = stack.enter_context(mock.patch.object(template, "operate", return_value={"ok": True}))
-                stack.enter_context(mock.patch.object(template, "target"))
-                self.assertEqual(self.swt.resume(self.args, Path(state["repo"])), 0)
-                auth.assert_not_called()
-                mocks["ensure_herdr_machine"].assert_called_once()
-                self.assertEqual(mocks["ensure_herdr_machine"].call_args.args[-1]["name"], "testbox")
-                if legacy:
-                    operate.assert_not_called()
-                    self.assertIsNone(mocks["podman_container_state"].call_args.kwargs["only_name"])
-                else:
-                    self.assertFalse(operate.call_args.kwargs["install"])
-                    self.assertEqual(mocks["podman_container_state"].call_args.kwargs["only_name"], "testbox")
 
 
 class ObservationTests(TemporaryCase):

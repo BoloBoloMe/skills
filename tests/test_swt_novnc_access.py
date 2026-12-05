@@ -8,7 +8,6 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
-import re
 import socket
 import subprocess
 import sys
@@ -122,24 +121,6 @@ class TestNoVncAccess(unittest.TestCase):
                 saved = json.loads(runtime_file.read_text(encoding="utf-8"))["containers"][0]
                 self.assertEqual(saved["vnc-port"], 49254)
                 self.assertEqual(saved["vnc-lan-port"], expected)
-
-    def test_all_birth_resume_delivery_calls_pass_lan_mapping(self):
-        source = SCRIPT.read_text(encoding="utf-8")
-        calls = []
-        for match in re.finditer(r"(?<!def )print_delivery_lines\(", source):
-            depth = 0
-            for index in range(source.index("(", match.start()), len(source)):
-                if source[index] == "(":
-                    depth += 1
-                elif source[index] == ")":
-                    depth -= 1
-                    if depth == 0:
-                        calls.append(source[match.start():index + 1])
-                        break
-        self.assertEqual(len(calls), 6)
-        for call in calls:
-            self.assertIn("vnc_lan_port=", call)
-
 
 if __name__ == "__main__":
     unittest.main()

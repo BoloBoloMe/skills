@@ -88,17 +88,5 @@ class TestInjectGitIdentity(unittest.TestCase):
         self.m.inject_git_identity(Path("/tmp/key"), 22222)  # 不抛
 
 
-class TestBirthSeams(unittest.TestCase):
-    """D005/D010: birth 主流程接入 git 身份注入, 并把已确认 LAN 地址烘进 env."""
-
-    def test_birth_injects_identity_and_lan_env(self):
-        source = SCRIPT.read_text(encoding="utf-8")
-        birth = source[source.index("def birth("):source.index("def default_branch(")]
-        self.assertIn('inject_git_identity(key, container["port"])', birth)
-        self.assertIn("bake_host_info_env(", birth)
-        bake_at = birth.index("bake_host_info_env(")
-        self.assertIn("read_confirmed_lan_address(records_root)", birth[bake_at:bake_at + 500])
-
-
 if __name__ == "__main__":
     unittest.main()

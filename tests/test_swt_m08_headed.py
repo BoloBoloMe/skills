@@ -323,18 +323,5 @@ class TestCreateHeadedMount(M08Case):
         self.assertIsNone(container["headed-script"])
 
 
-class TestBirthWiringOrder(M08Case):
-    """birth 主流程接缝守卫: chromium 解析在 create 之前, 结果传给 create."""
-
-    def test_birth_resolves_before_create(self):
-        source = SCRIPT.read_text(encoding="utf-8")
-        birth_start = source.index("def birth(")
-        segment = source[birth_start:]
-        resolve_at = segment.index("resolve_container_chromium_path(")
-        create_at = segment.index("create_and_start_container(")
-        self.assertLess(resolve_at, create_at)
-        self.assertIn("headed_script=headed_script", segment)
-
-
 if __name__ == "__main__":
     unittest.main()

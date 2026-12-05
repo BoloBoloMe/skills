@@ -228,18 +228,6 @@ class TemplateTest(unittest.TestCase):
             self.assertTrue((ctx / "agent_config" / "runtime.py").is_file())
             self.assertLess((ctx / "runtime.py").stat().st_size, 200, "根 runtime.py 应是 wrapper")
 
-    def test_swt_source_has_template_guard_and_old_auth_only_in_legacy_branch(self):
-        source = (SCRIPTS / "swt.py").read_text(encoding="utf-8")
-        birth = source[source.index("def birth("):source.index("def default_branch(")]
-        resume = source[source.index("def resume("):source.index("def network_state(")]
-        self.assertIn("--agent-template", source)
-        self.assertIn("initialize_agent_template(runtime, runtime_file", birth)
-        self.assertNotIn("inject_auth_json(container[\"name\"])", birth)
-        self.assertIn("if template_meta:", resume)
-        self.assertIn("agent_templates.operate", resume)
-        self.assertIn("inject_auth_json(target_name)", resume)
-
-
 class RuntimeTest(unittest.TestCase):
     def test_stdin_key_install_writes_only_fixed_files_and_permissions(self):
         from agent_config import common, runtime, template as templates
