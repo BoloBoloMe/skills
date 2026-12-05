@@ -4,7 +4,7 @@ description: 按任务能力与成本为子代理选择模型和 thinking 档位
 disable-model-invocation: true
 ---
 
-评分卡 [llm-scores.json](llm-scores.json) 和价格表 [model-catalog.json](model-catalog.json) 随本 skill 分发. 只从价格表收录的 CLIProxyAPI 别名中选, 不因其他模型可手动调用就纳入选型. 数据维护见 [bootstrap.md](bootstrap.md).
+评分卡 llm-scores.json 和价格表 model-catalog.json 随本 skill 分发. 只从价格表收录的模型中选, 不因其他模型可手动调用就纳入选型. 数据维护见 [bootstrap.md](bootstrap.md).
 
 ## 步骤
 
