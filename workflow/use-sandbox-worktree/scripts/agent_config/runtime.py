@@ -167,7 +167,7 @@ def check_clients(key: str, owner: tuple[int, int]) -> None:
     if len(providers) != 1:
         raise TemplateError("Pi 配置不是单 provider")
     provider = next(iter(providers))
-    # 固定 Codex 0.162.1 的 features list 会加载配置和原生模型目录, 不启动会话.
+    # 固定 Codex 0.174.0 的 features list 会加载配置和原生模型目录, 不启动会话.
     # doctor 还会探测更新/网络/沙盒, 不属于仅 GET /models 的模板验收边界.
     commands = [
         ("pi", ["--list-models"], env),

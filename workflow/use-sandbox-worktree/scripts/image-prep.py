@@ -49,7 +49,7 @@ AGY_MANIFEST_BASE_URL = "https://antigravity-cli-auto-updater-974169037036.us-ce
 AGY_MANIFEST_PLATFORM = "linux_amd64"
 AGY_SUPPORT_LABEL = "run.sandbox-worktree.agy-support"
 AGY_SUPPORT_FILE = "/etc/swt-agy-support"
-CLAUDE_CODE_VERSION = "2.1.332"
+CLAUDE_CODE_VERSION = "2.1.337"
 BASE_SLUG = "base"
 DISPLAY_SLUG = "display"
 # 门禁类扩展留 host 名单 (D043 白名单心智): extensions/ 下新扩展默认随
@@ -89,18 +89,18 @@ DEFAULT_BASE_REQUIREMENTS = """\
 # base 层需求清单 (D014)
 git>=2.30
 node>=20
-pi==1.2.0
+pi==1.8.0
 uv>=0.5
 fd>=1.0 probe="fd --version"
 rg>=13.0
 jq>=1.6 probe="jq --version"
 sshd>=8.0 probe="/usr/sbin/sshd -V"
-herdr>=0.9.3 probe="herdr --version"
+herdr>=0.9.5 probe="herdr --version"
 socat>=1.7 probe="dpkg-query -W -f='${Version}' socat | cut -d: -f2-"
 iproute2>=6.0 probe="dpkg-query -W -f='${Version}' iproute2 | cut -d: -f2-"
-codex==0.162.1 probe="codex --version"
-kimi-code==2.1.1 probe="kimi --version"
-claude==2.1.332 probe="claude --version"
+codex==0.174.0 probe="codex --version"
+kimi-code==2.9.0 probe="kimi --version"
+claude==2.1.337 probe="claude --version"
 claude-skills-link==1 probe='test -L /home/bolo/.claude/skills && [ "$(readlink /home/bolo/.claude/skills)" = /home/bolo/.agents/skills ] && echo 1'
 agy==1.5.24 probe="agy --version"
 swt-agent-contract==2 probe="cat /etc/swt-agent-template-contract"
@@ -283,13 +283,13 @@ RUN apt-get update \\
 RUN curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR=/usr/local/bin sh
 
 # 稳定层: pi CLI
-RUN npm i -g @earendil-works/pi-coding-agent@1.2.0
+RUN npm i -g @earendil-works/pi-coding-agent@1.8.0
 
 # 稳定层: 客户端版本固定; 模板契约与解析器一起验收, 不临时追 latest.
-RUN npm i -g @openai/codex@0.162.1 @moonshot-ai/kimi-code@2.1.1 @anthropic-ai/claude-code@2.1.332
+RUN npm i -g @openai/codex@0.174.0 @moonshot-ai/kimi-code@2.9.0 @anthropic-ai/claude-code@2.1.337
 
 # 稳定层: herdr (官方发布静态二进制, 不依赖 host 现状)
-RUN curl -LsSf -o /usr/local/bin/herdr https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-x86_64 \
+RUN curl -LsSf -o /usr/local/bin/herdr https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64 \
     && chmod 755 /usr/local/bin/herdr
 
 # bolo 用户 + sshd host keys (home 与 host 字面相同, D018 字面复刻)
