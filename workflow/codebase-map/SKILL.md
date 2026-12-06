@@ -33,7 +33,7 @@ disable-model-invocation: true
 
 - **错误处置**: 按脚本 JSON 输出的 `error.code` 与 `hint` 处置; 遇 `state_mismatch` 先核实 pid/端口归属并交我裁决, 再按复原步骤处理.
 - **副本清理**: 全部副本在 `~/.agents/codebase-map/serve-root/` (`<库名>-<8位哈希>.cc.json`), 三子命令均不自动删除任何副本, 需清理时手动删除对应文件或整目录后重新 `build`.
-- **状态复原**: 删掉 `~/.agents/codebase-map/` 即放弃当前实例; 服务根 `.cc.json` 仍在则重跑 `serve` 原地复用, 否则重跑 `build`.
+- **状态复原**: 删掉 `~/.agents/codebase-map/` 即彻底放弃当前实例与全部副本; 复原须重跑 `build` (如需汉化界面, 再按同目录 [README.md](README.md) 跑 `build-zh.sh` 与 `stage.py frontend`).
 
 ## 版本口径与安全纪律
 

@@ -8,7 +8,7 @@
 
 - `cache/src/` 与 `cache/run-latest/`: 上游克隆, `node_modules` 与最近一次构建报告/截图 (`build-zh.sh` 维护, 整体替换, 约 1GB 不入库).
 - `serve-root/`: 前端产物与数据副本 `<库名>-<8位路径哈希>.cc.json` (`stage.py` 铺设).
-- `state.json` 与 `logs/`: 三子命令服务状态与日志. 删整目录即放弃实例, 重跑 `build-zh.sh` + `stage.py` 复原.
+- `state.json` 与 `logs/`: 三子命令服务状态与日志. 删整目录即放弃实例与副本, 复原须先重跑 `codebase-map.py build`, 如需汉化界面再跑 `build-zh.sh` + `stage.py frontend`.
 
 ## 2. 汉化构建与铺设
 

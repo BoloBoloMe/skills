@@ -24,7 +24,7 @@ skill 的名字本身就是一个 *引导词*: 它在我的 prompt 和其他 ski
 
 ## codex 元数据
 
-上文两种调用方式只在 pi 侧生效; codex 侧靠每个 skill 目录下的 `agents/openai.yaml` 达成同样的效果. 新增 skill, 或改动既有 skill 的调用方式时, 同步维护它. *用户调用* skill 要建该文件, 只写 `policy.allow_implicit_invocation: false`, 让 codex 只能显式点名; *模型调用* skill 不建文件, 走 codex 默认的允许隐式调用. 漏维护由 `tests/test_skills_codex_metadata.py` 守卫测试抓住.
+frontmatter 的 `disable-model-invocation: true` 对支持该字段的客户端生效; codex 侧不读该字段, 靠每个 skill 目录下的 `agents/openai.yaml` 达成同样的效果. 新增 skill, 或改动既有 skill 的调用方式时, 同步维护它. *用户调用* skill 要建该文件, 只写 `policy.allow_implicit_invocation: false`, 让 codex 只能显式点名; *模型调用* skill 不建文件, 走 codex 默认的允许隐式调用. 漏维护由 `tests/test_skills_codex_metadata.py` 守卫测试抓住.
 
 ## 路由 skill
 

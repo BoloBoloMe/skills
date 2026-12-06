@@ -38,7 +38,7 @@ disable-model-invocation: true
 多会话须待其他必要工作全关闭, `unknown_seas` 已厘清且标准已确认后方可进入 `acceptance` (验证与验收边界遵守 `software-engineering-consensus` skill):
 - **验收标准**: 实施或定稿前确认可观察标准, 走 `to-spec` 以 `PRODUCT.md` `## 验收标准` 与 `(审计)` 规则为准; 其余与我敲定标准及验证方式并落盘 `docs/changes/<feature-slug>/ACCEPTANCE.md` (未确认拟稿不算标准). 验证报告只作证据, 不改写判据.
 - **呈交与确认 (HITL)**: 只呈交本轮已有实跑原件以保证结论绑定冻结版本, 缺证据, 版本不符或覆盖不足项标 `未验证`, 不临时补跑或补造. 以"验收标准 × 实跑结果 × 证据路径"摘要表呈交, 全绿支持一句话整包确认; 仅对 `失败`, `未验证` 或有风险项逐条裁决. 任一必验项未过或未获我确认前不交付 (多会话新增节点阻塞 `acceptance`).
-- **交付与清理**: 获我确认后交付 (多会话记入 `close_summary` 并关闭 `acceptance`), 随后调用 `delete-docs` skill 清理 `docs/changes/<feature-slug>/` 临时产物并蒸馏长期资产, 长期只保留代码, 长期测试, 领域语言, ADR 与决策账本.
+- **正式交付**: 获我确认后正式交付 (多会话记入 `close_summary` 并关闭 `acceptance`).
 
 ## 读写纪律
 
