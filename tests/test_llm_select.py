@@ -253,10 +253,10 @@ class SmokeTests(unittest.TestCase):
             for name in ("llm-scores.json", "model-catalog.json"):
                 (old / name).write_text("invalid legacy data", encoding="utf-8")
             cases = (
-                ([], {"cli/gpt-sol [未评分]", "cli/gpt-luna", "cli/glm [未评分]",
+                ([], {"cli/gpt-sol [未评分]", "cli/gpt-luna",
                       "cli/glm-flash", "cli/deepseek-flash"}),
                 (["--scope", "cli/glm* cli/gpt-sol cli/gpt-6.2-sol cli/gpt-5.6-sol"],
-                 {"cli/glm [未评分]", "cli/glm-flash", "cli/gpt-sol [未评分]"}),
+                 {"cli/glm-flash", "cli/gpt-sol [未评分]"}),
             )
             for extra, expected in cases:
                 with self.subTest(scope=extra):

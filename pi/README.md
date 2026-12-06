@@ -29,7 +29,7 @@ unset CLIPROXYAPI_KEY
 
 ## CLIProxyAPI 模型
 
-宿主的 `cli` 和沙箱模板都声明网关对外的 7 个模型: `gpt-sol` / `gpt-luna` / `glm` / `glm-flash` / `deepseek-flash` / `gpt-6.2-sol` / `gpt-5.6-sol`. `llm-select` 只从前 5 个网关别名中选, 不影响手动用后两个模型.
+宿主的 `cli` 和沙箱模板都声明网关对外的 5 个模型: `gpt-sol` / `gpt-luna` / `glm` / `glm-flash` / `deepseek-flash`. `llm-select` 只从这 5 个网关别名中选.
 
 宿主同步模型配置后, 若 Pi 还保存旧名, 用 `/model` 选 `cli/gpt-sol` 并按 `Ctrl+S` 保存默认模型; 用 `/scoped-models` 更新轮换范围, 或将 `settings.json` 的 `enabledModels` 设为 `["cli/*"]`. 同步只替换模型配置, 不会更新这两个偏好.
 

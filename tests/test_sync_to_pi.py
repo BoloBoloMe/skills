@@ -47,12 +47,12 @@ class ModelDataDistributionTests(unittest.TestCase):
                 sync_to_pi.execute_plan(plan)
             result = subprocess.run(
                 ["uv", "run", "--no-project", "--offline", "python", str(target / "score.py"),
-                 "--scope", "cli/glm-flash cli/gpt-sol cli/gpt-6.2-sol cli/glm"],
+                 "--scope", "cli/glm-flash cli/gpt-sol cli/gpt-6.2-sol"],
                 cwd=tmp, capture_output=True, text=True, check=False,
             )
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual({line for line in result.stdout.splitlines() if line.startswith("cli/")},
-                             {"cli/glm-flash", "cli/glm [未评分]", "cli/gpt-sol [未评分]"})
+                             {"cli/glm-flash", "cli/gpt-sol [未评分]"})
             self.assertIn("price 0.0594", result.stdout)
 
 

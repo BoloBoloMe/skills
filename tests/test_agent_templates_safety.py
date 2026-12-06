@@ -75,8 +75,7 @@ class DataTests(TemporaryCase):
     def test_deterministic_and_native_catalog_consumed(self):
         self.assertEqual(template.snapshot(self.bundle), template.snapshot(copy.deepcopy(self.bundle)))
         files = self.value["files"]
-        expected_models = {"deepseek-flash", "glm-flash", "glm", "gpt-luna", "gpt-sol",
-                           "gpt-5.6-sol", "gpt-6.2-sol"}
+        expected_models = {"deepseek-flash", "glm-flash", "glm", "gpt-luna", "gpt-sol"}
         pi = json.loads(files[".pi/agent/models.json"])
         self.assertEqual({m["id"] for m in pi["providers"]["cli"]["models"]}, expected_models)
         pi_settings = json.loads(files[".pi/agent/settings.overlay.json"])
@@ -86,14 +85,13 @@ class DataTests(TemporaryCase):
         self.assertEqual(codex["model_catalog_json"], "/home/bolo/.codex/models.json")
         catalog = json.loads(files[".codex/models.json"])
         self.assertEqual({m["slug"] for m in catalog["models"]},
-                         {"gpt-luna", "gpt-sol", "gpt-5.6-sol", "gpt-6.2-sol"})
+                         {"gpt-luna", "gpt-sol"})
         self.assertTrue(all(m["upgrade"] is None and not m["prefer_websockets"] for m in catalog["models"]))
         kimi = tomllib.loads(files[".kimi-code/config.toml"])
         self.assertEqual(kimi["default_model"], "cliproxy-chat/deepseek-flash")
         self.assertEqual(set(kimi["models"]), {
             "cliproxy-chat/deepseek-flash", "cliproxy-chat/glm-flash", "cliproxy-chat/glm",
             "cliproxy-responses/gpt-luna", "cliproxy-responses/gpt-sol",
-            "cliproxy-responses/gpt-5.6-sol", "cliproxy-responses/gpt-6.2-sol",
         })
         self.assertEqual({p["base_url"] for p in kimi["providers"].values()}, {self.bundle["template"]["base_url"]})
         self.assertNotIn(KEY, json.dumps(self.value))
