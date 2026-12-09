@@ -30,5 +30,8 @@
   ],
   "app.clipboard.pasteImage": [
     "ctrl+shift+v"
+  ],
+  "app.clear": [
+    "ctrl+shift+x"
   ]
 }
