@@ -13,15 +13,12 @@
 | [`handoff`](general/handoff/SKILL.md) | 用户 | 将当前会话压缩成脱敏交接文档, 供后续 agent 接手. |
 | [`llm-select`](general/llm-select/SKILL.md) | 用户 | 根据仓库维护的评分卡/价格表和任务画像, 为子代理选择模型与 thinking 档位. |
 | [`mailbox`](general/mailbox/SKILL.md) | 模型 | 会话间收发信与信箱维护. |
-| [`opposing-viewpoint`](general/opposing-viewpoint/SKILL.md) | 用户 | 从反方分析既有观点, 找出薄弱前提并提出替代主张. |
 | [`present`](general/present/SKILL.md) | 用户 | 把内容生成自包含 HTML 页面, 经常驻 web 服务交付已确认的局域网地址. |
-| [`receive-handoff`](general/receive-handoff/SKILL.md) | 用户 | 读取交接文档, 汇报理解和建议, 不擅自开始后续任务. |
+| [`red-team`](general/red-team/SKILL.md) | 用户 | 从反方分析既有观点, 找出薄弱前提并提出替代主张. |
 | [`retro`](general/retro/SKILL.md) | 用户 | 在独立会话中复盘一场或多场其他会话, 提出 agent 环境改进候选. |
 | [`teach`](general/teach/SKILL.md) | 用户 | 建立长期学习工作区, 按记录状态持续教授技能或概念. |
-| [`translate-a-skill`](general/translate-a-skill/SKILL.md) | 用户 | 汉化或适配英文 skill, 保持行为语义和较低上下文负载. |
 | [`use-herdr`](general/use-herdr/SKILL.md) | 模型 | 操作 Herdr 的工作空间, 标签页, 窗格和 agent 会话. |
 | [`writing-for-llm`](general/writing-for-llm/SKILL.md) | 用户 | 编写供 LLM 消费的 skill, AGENTS.md 和指针文档. |
-| [`wtf`](general/wtf/SKILL.md) | 用户 | 把难懂的回答改写成说明背景, 问题, 行动和建议的大白话. |
 
 ### 工作流技能
 
@@ -39,7 +36,6 @@
 | [`codebase-design`](workflow/codebase-design/SKILL.md) | 用户 | 方案设计 | 用模块, 接口和接缝原则指导代码库设计与可测试性. |
 | [`to-spec`](workflow/to-spec/SKILL.md) | 用户 | 规格盘问与交付 | 同场盘问产品, 技术与归组验证方案, 直接落盘 PRODUCT.md 与 TECHNICAL.md, 经纯标准库机检与单次独立审查后交付. |
 | [`verify-change`](workflow/verify-change/SKILL.md) | 用户 | 成品独立验证 | 成品实施后, 依据已确认权威输入组织非作者独立实跑验证并整理可复查证据. |
-| [`lazy-dev`](workflow/lazy-dev/SKILL.md) | 用户 | 设计与实施方法 | 用决策阶梯和实现阶梯收敛到最小且无未来负担的方案, 可用于设计和实施. |
 | [`to-execution`](workflow/to-execution/SKILL.md) | 用户 | 多切片执行拆分 | 跨模块大变更或长时任务时, 直接生成 EXECUTION.md 与极简垂直切片 issues 并跑覆盖/无环机检. |
 | [`verification-contract`](workflow/verification-contract/SKILL.md) | 用户 | 实施验证契约 | 按改动类型说明如何验证, 什么结果算通过, 以及要留下哪些可复查证据. |
 | [`run-regression`](workflow/run-regression/SKILL.md) | 用户 | 分级回归 | 按开发阶段与 git diff 影响面分层选跑存量测试回归. |
@@ -53,5 +49,4 @@
 | [`benchmark-checklist`](workflow/benchmark-checklist/SKILL.md) | 用户 | 性能测量 | 报告或采信性能数字前的测量核查, 覆盖公平调优, 重复与统计, 错误计数, 收益上限, 结论边界与 PR 主数字. |
 | [`fix-bugs`](workflow/fix-bugs/SKILL.md) | 模型 | 问题修复回路 | 分档修 bug: 复现变红, 定根因, 定方案守红线, 修复复验与影响面核查 (疑难手法按需加载). |
 | [`explain-diff`](workflow/explain-diff/SKILL.md) | 用户 | 交付讲解 | 生成包含背景, 主旨, 证据, 合并风险和测验的交互式 diff 讲解页. |
-| [`improve-codebase-architecture`](workflow/improve-codebase-architecture/SKILL.md) | 用户 | 架构改进探索 | 发现架构摩擦, 并提出把浅模块深化的重构机会. |
 | [`codebase-map`](workflow/codebase-map/SKILL.md) | 用户 | 按需代码库可视化 | 代码库结构与依赖可视化: 分析+常驻服务 (build/serve/stop 三子命令), 只由用户手动调用. |
