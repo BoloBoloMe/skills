@@ -28,22 +28,18 @@
 | [`navigate`](workflow/navigate/SKILL.md) | 用户 | 全流程领航 | 对齐目的地与边界后按规模分流: 小需求走单会话捷径直达合验交付, 复杂需求绘 Roadmap 经薄调度与连跑推进至验收. |
 | [`use-worktree`](workflow/use-worktree/SKILL.md) | 用户 | 准备工作环境 | 识别, 创建, 删除和迁移 Git worktree, 并执行安全检查. |
 | [`use-sandbox-worktree`](workflow/use-sandbox-worktree/SKILL.md) | 用户 | 准备工作环境 | 管理 host worktree 与 sandbox 容器绑定对的生命周期. |
-| [`domain-awareness`](workflow/domain-awareness/SKILL.md) | 用户 | 领域信息准备 | 只读发现当前仓库的领域语言, 边界和相关 ADR. |
+| [`domain`](workflow/domain/SKILL.md) | 用户 | 领域感知与建模 | 只读感知领域语言与 ADR, 并按需初始化或维护领域模型. |
 | [`deliberate`](workflow/deliberate/SKILL.md) | 用户 | 需求与决策澄清 | 通过盘问关闭产品与技术决策, 并维护相关记录文件. |
 | [`demo`](workflow/demo/SKILL.md) | 用户 | 需求与方案讨论 | 制作演示材料, 让人看清指定样子, 行为或过程. |
-| [`domain-modeling`](workflow/domain-modeling/SKILL.md) | 用户 | 领域模型维护 | 维护领域语言和 ADR, 持续澄清模糊的领域概念. |
 | [`decision-ledger`](workflow/decision-ledger/SKILL.md) | 用户 | 决策记录 | 记录和维护 DECISIONS.md 中已确认的决策与事实. |
 | [`codebase-design`](workflow/codebase-design/SKILL.md) | 用户 | 方案设计 | 用模块, 接口和接缝原则指导代码库设计与可测试性. |
 | [`to-spec`](workflow/to-spec/SKILL.md) | 用户 | 规格盘问与交付 | 同场盘问产品, 技术与归组验证方案, 直接落盘 PRODUCT.md 与 TECHNICAL.md, 经纯标准库机检与单次独立审查后交付. |
 | [`verify-change`](workflow/verify-change/SKILL.md) | 用户 | 成品独立验证 | 成品实施后, 依据已确认权威输入组织非作者独立实跑验证并整理可复查证据. |
 | [`to-execution`](workflow/to-execution/SKILL.md) | 用户 | 多切片执行拆分 | 跨模块大变更或长时任务时, 直接生成 EXECUTION.md 与极简垂直切片 issues 并跑覆盖/无环机检. |
-| [`verification-contract`](workflow/verification-contract/SKILL.md) | 用户 | 实施验证契约 | 按改动类型说明如何验证, 什么结果算通过, 以及要留下哪些可复查证据. |
-| [`run-regression`](workflow/run-regression/SKILL.md) | 用户 | 分级回归 | 按开发阶段与 git diff 影响面分层选跑存量测试回归. |
+| [`verification-contract`](workflow/verification-contract/SKILL.md) | 用户 | 实施验证契约 | 按改动类型说明如何验证, 分级回归策略, 什么结果算通过, 以及要留下哪些可复查证据. |
 | [`drive-execution`](workflow/drive-execution/SKILL.md) | 用户 | 多切片编排实施 | 总指挥调度多切片实施, 合并, 全量验证与代码评审返工, 不组织成品独立验证或正式验收. |
 | [`code-review`](workflow/code-review/SKILL.md) | 用户 | 实施后评审 | 派独立审核者同场核查规格实现, 编码规范与测试代码红线, 按门槛加跑旧行为影响审核. |
-| [`delete-comment`](workflow/delete-comment/SKILL.md) | 用户 | 代码维护 | 清理代码注释. |
-| [`delete-test`](workflow/delete-test/SKILL.md) | 用户 | 测试维护 | 清理低价值, 实现耦合, 归类错位及无需长期留存的测试代码并产出补测提案. |
-| [`delete-docs`](workflow/delete-docs/SKILL.md) | 用户 | 文档维护 | 清理过程文档并蒸馏长期资产. |
+| [`cleanup`](workflow/cleanup/SKILL.md) | 用户 | 代码/测试/文档维护 | 按分支清理代码注释, 低价值测试或过程文档并蒸馏长期资产. |
 | [`blast-radius`](workflow/blast-radius/SKILL.md) | 用户 | 影响面风险核查 | 调查变更在 diff 之外的影响, 用真实代码证明关键安全事实并交接风险. |
 | [`follow-the-money`](workflow/follow-the-money/SKILL.md) | 用户 | 资损风险核查 | 沿价值流审查变更, 检查授权, 数量和执行造成的资损风险. |
 | [`benchmark-checklist`](workflow/benchmark-checklist/SKILL.md) | 用户 | 性能测量 | 报告或采信性能数字前的测量核查, 覆盖公平调优, 重复与统计, 错误计数, 收益上限, 结论边界与 PR 主数字. |

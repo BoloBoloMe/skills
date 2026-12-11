@@ -14,14 +14,14 @@ disable-model-invocation: true
 
 ## 1. 调查与同场盘问
 
-先调用 `domain-awareness` skill (上游已透传同交付单元权威文件路径与摘要且无冲突时免重探) 与 `codebase-design` skill, 查清代码事实与关键前提, 不拿猜测开问. 按 [TEMPLATES.md](TEMPLATES.md) 两份模板的全部适用节展开范围树, 覆盖: 产品行为的正常/失败/边界情况, 必须固定的技术接口与接缝, 以及按验证方式归组的 2~5 个验证方案问题 (调用 `verification-contract` skill 核对验证方式与真实依赖底线).
+先调用 `domain` skill (只读感知; 上游已透传同交付单元权威文件路径与摘要且无冲突时免重探) 与 `codebase-design` skill, 查清代码事实与关键前提, 不拿猜测开问. 按 [TEMPLATES.md](TEMPLATES.md) 两份模板的全部适用节展开范围树, 覆盖: 产品行为的正常/失败/边界情况, 必须固定的技术接口与接缝, 以及按验证方式归组的 2~5 个验证方案问题 (调用 `verification-contract` skill 核对验证方式与真实依赖底线).
 
 调用 `grilling` skill 自然流动盘问, 跨产品/技术/验证随时回补:
 
 - 可查事实由你先查, 随所涉决策一并交我拍板确认.
 - 刺激与结果能从已确认目标或规则直接推出且不新增前提, 阈值或行为的验收情况免问直写; 拿不准必问.
 - 换会话按 `grilling` skill 的跨会话续问规则交接, 先入账再交接.
-- 闭环前向我展示两份模板各节的已问/未碰状态与未碰理由, 完成盲区扫描并关闭全部待裁决项; 获我明确回复"结束盘问"后, 调用 `decision-ledger` skill 记入 `DECISIONS.md` (需维护领域词汇或 ADR 时调用 `domain-modeling` skill).
+- 闭环前向我展示两份模板各节的已问/未碰状态与未碰理由, 完成盲区扫描并关闭全部待裁决项; 获我明确回复"结束盘问"后, 调用 `decision-ledger` skill 记入 `DECISIONS.md` (需维护领域词汇或 ADR 时调用 `domain` skill 维护).
 
 完成标准: 我已明确结束盘问, 全部已定决策与依据事实已入账; 未闭环时停在盘问, 不写稿.
 

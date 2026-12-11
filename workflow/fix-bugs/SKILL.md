@@ -5,7 +5,7 @@ description: 修复软件缺陷或排查异常行为时调用.
 
 # 修复 bug
 
-统一五步结果链: **复现变红 -> 定位根因 -> 制定修复方案 -> 修复与复验 -> 影响面核查**. 开始前按需调用 `domain-awareness` skill 与 `verification-contract` skill (沿用其缺陷修复证据要求与 [安全底线](../verification-contract/SAFETY.md#脱敏)).
+统一五步结果链: **复现变红 -> 定位根因 -> 制定修复方案 -> 修复与复验 -> 影响面核查**. 开始前按需调用 `domain` skill (只读感知) 与 `verification-contract` skill (沿用其缺陷修复证据要求与 [安全底线](../verification-contract/SAFETY.md#脱敏)).
 
 ## 规模分档与分工
 

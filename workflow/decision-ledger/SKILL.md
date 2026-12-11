@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # 决策账本
 
-开始前调用 `domain-awareness` skill 感知当前领域模型. `DECISIONS.md` 记录我确认过的决策与事实, 是后续会话的 *权威输入*, 写给 LLM 读. 输出路径为 `<产物根目录>/DECISIONS.md` (产物根目录按 `software-engineering-consensus` skill 确定, 调用方可指定).
+开始前调用 `domain` skill 只读感知当前领域模型. `DECISIONS.md` 记录我确认过的决策与事实, 是后续会话的 *权威输入*, 写给 LLM 读. 输出路径为 `<产物根目录>/DECISIONS.md` (产物根目录按 `software-engineering-consensus` skill 确定, 调用方可指定).
 
 ## 账本模板
 

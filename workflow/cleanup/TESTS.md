@@ -1,10 +1,6 @@
----
-name: delete-test
-description: 清理低价值, 实现耦合, 归类错位及无需长期留存的测试代码.
-disable-model-invocation: true
----
+# 清理测试代码
 
-先对齐 `software-engineering-consensus` skill 的分层定义与 `verification-contract` 的 [测试编写规范](../verification-contract/reference/tests.md).
+先对齐 `software-engineering-consensus` skill 的分层定义, 并调用 `verification-contract` skill 对齐其测试编写规范.
 
 查看指定范围内的每个测试用例, 将每个用例归入一类 (同时命中多类时, 不命中长期测试准入门槛的优先归为 **无需留存**):
 
@@ -23,8 +19,8 @@ disable-model-invocation: true
 - **归类错位**: 仅命名或位置不对则重命名/移动对齐 (`*UnitTest` / `*IntegrationTest` / `*E2ETest` 或项目既有约定); 若属高层重复穷举或无长期留存价值则删除.
 - **行为契约**: 保留不动.
 
-补测提案文档默认落盘在仓库 `docs/test-proposals/` (若项目已有提案目录则沿用), 每份提案须写明被删用例覆盖的业务行为, 删因, 建议补测层级与公开接缝入口, 回流至下一轮开发按规范重写.
+补测提案文档默认落盘在仓库 `docs/proposals/` (若项目已有提案目录则沿用), 每份提案须写明被删用例覆盖的业务行为, 删因, 建议补测层级与公开接缝入口, 回流至下一轮开发按规范重写.
 
-清理完成后调用 `run-regression` skill 运行受影响范围的测试套件确认全绿; 若失败, 区分误删与既有缺陷并报告, 严禁跳过用例或削弱断言; 缺环境时报 `未验证`. 采用 ratchet 方法, 假设不是所有坏测试都会在此 PR 中删除.
+清理完成后调用 `verification-contract` skill, 按其分级回归策略运行受影响范围的测试套件确认全绿; 若失败, 区分误删与既有缺陷并报告, 严禁跳过用例或削弱断言; 缺环境时报 `未验证`. 采用 ratchet 方法: 不追求一次清光, 把握不足或超出本次范围的用例留待后续 PR.
 
 完成标准: 列出指定范围内每个已处理文件的分类与操作摘要 (删除/迁移/保留/补测提案路径), 附受影响范围的回归实跑结果 (或标明 `未验证` 与缺口), 并估算指定范围内应清理的测试全部处理后测试代码净减少的行数.
