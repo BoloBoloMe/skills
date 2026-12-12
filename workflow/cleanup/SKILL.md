@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: 清理代码注释, 低价值测试或过程文档并蒸馏长期资产.
+description: 清理代码注释, 日志, 低价值测试或过程文档并蒸馏长期资产.
 disable-model-invocation: true
 ---
 
@@ -11,5 +11,6 @@ disable-model-invocation: true
 ## 选择分支
 
 - **代码注释**: 清理无价值注释, 转化借口或决策注释 -> [COMMENTS.md](COMMENTS.md)
+- **日志**: 按执行路径收敛汇聚点日志, 清理冗余并补齐关键定位信息 -> [LOGS.md](LOGS.md)
 - **测试代码**: 清理低价值, 耦合或错位测试并产出补测提案 -> [TESTS.md](TESTS.md)
 - **过程文档与实跑原件**: 清理产物根目录, demo 与仓库外实跑原件并蒸馏长期资产 -> [DOCS.md](DOCS.md)
