@@ -7,10 +7,12 @@ Run: uv run python -m pytest general/present/tests/test_check_page.py -q
 import importlib.util
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 SCRIPT_PATH = (
     Path(__file__).resolve().parent.parent / "scripts" / "check_page.py"
@@ -116,7 +118,7 @@ class TestIncidentFixture(unittest.TestCase):
 
     def test_incident_page_reports_both_defects(self):
         fixture = FIXTURE_DIR / "incident-2026-10-26-diagram-in-details.html"
-        result = cp.run_check(str(fixture))
+        result = cp.run_check(str(fixture), verify_render=False)
         codes = [finding["code"] for finding in result["findings"]]
         self.assertFalse(result["success"])
         self.assertIn("diagram_in_hidden", codes)
@@ -131,8 +133,9 @@ class TestCli(unittest.TestCase):
 
     def _run(self, argv):
         buf = io.StringIO()
-        with redirect_stdout(buf):
-            code = cp.main(argv)
+        with mock.patch.dict(os.environ, {"PRESENT_SKIP_RENDER_CHECK": "1"}):
+            with redirect_stdout(buf):
+                code = cp.main(argv)
         return code, json.loads(buf.getvalue())
 
     def test_success_page_exits_zero(self):

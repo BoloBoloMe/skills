@@ -29,6 +29,6 @@ disable-model-invocation: true
 
 ## 自检, 交付与返工
 
-1. 生成页面 (含 Mermaid 先跑 `<embed>`) -> 运行 `uv run python <check> <html-file>`, `success` 为 false 时按 `findings` 修正重跑, 自检失败不挂载也不交付.
-2. 挂载服务并核对返回 JSON `success: true`, 用返回 `url` 拼接实际文件名在 chat 给出可点击局域网 URL, 一句话说明展示内容与待反馈问题.
+1. 生成页面 (含 Mermaid 先跑 `<embed>`) -> 运行 `uv run python <check> <html-file>` (含已内联 Mermaid 的页面会自动调用无头浏览器核对真实渲染结果), `success` 为 false 时按 `findings` 修正重跑, 自检失败不挂载也不交付.
+2. 挂载服务并核对返回 JSON `success: true`, 用返回 `url` 拼接实际文件名在 chat 给出可点击局域网 URL, 一句话说明展示内容与待反馈问题; 若自检返回 `render_unverified` 警告, 交付语必须明示本次未完成真实渲染验证.
 3. **返工纪律**: 我说页面不对劲时先按描述复现并定位根因 (必要时问清查看通道), 再对症修改并重跑自检, 在 chat 说明原因, 不先换实现盖掉现象.

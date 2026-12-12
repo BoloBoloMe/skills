@@ -35,6 +35,8 @@ class TestSkillContract(unittest.TestCase):
         self.assertIn("display:none", skill)
         self.assertIn("只渲染一次", skill)
         self.assertIn("自检失败", skill)
+        self.assertIn("真实渲染", skill)
+        self.assertIn("render_unverified", skill)
 
     def test_host_container_lan_url_and_stop_guardrails(self):
         skill = read_skill()

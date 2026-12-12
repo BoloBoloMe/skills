@@ -1,4 +1,4 @@
-"""present 页面交付前静态自检: 抓图表退化成源码/空白的那一类事故.
+"""present 页面交付前静态与真实渲染自检: 抓图表退化成源码/空白/报错的那一类事故.
 
 用法:
   check_page.py <html-file>
@@ -14,13 +14,19 @@
   manual_rerender       页面脚本自己调用 mermaid.run (禁止"擦掉再重画"式二次渲染)
   library_unused        已烘静态图却仍内联 3.5MB 渲染库 (浪费, 建议删)
   baked_in_hidden       静态图放在折叠容器里 (安全但读者可能永远看不到)
+页面含已内联渲染库的 mermaid 图时, 另由 render_check.py 用无头浏览器真实渲染一次:
+  diagram_render_error  图渲染失败 (error)
+  diagram_not_rendered  图停在源码文本 (error)
+  render_unverified     找不到浏览器或渲染未完成, 未能验证 (warning)
 
 stdout: 单行 JSON. Exit 0 = 无 error, 1 = 有 error 或文件不可读.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -133,6 +139,14 @@ class _Scanner(HTMLParser):
             self._script_buf.append(data)
 
 
+def _load_sibling(name: str):
+    """按脚本自身位置加载同目录模块, 不依赖调用时的 cwd 或解释器启动参数."""
+    spec = importlib.util.spec_from_file_location(name[:-3], Path(__file__).resolve().parent / name)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _error(code: str, line: int, message: str, hint: str) -> dict:
     return {"severity": "error", "code": code, "line": line, "message": message, "hint": hint}
 
@@ -141,7 +155,7 @@ def _warning(code: str, line: int, message: str, hint: str) -> dict:
     return {"severity": "warning", "code": code, "line": line, "message": message, "hint": hint}
 
 
-def analyse(html: str) -> dict:
+def _analyse_with_lines(html: str) -> tuple[dict, list[int]]:
     scanner = _Scanner()
     scanner.feed(html)
     findings: list[dict] = []
@@ -211,7 +225,7 @@ def analyse(html: str) -> dict:
         )
 
     errors = [f for f in findings if f["severity"] == "error"]
-    return {
+    result = {
         "success": not errors,
         "command": CHECK_COMMAND,
         "counts": {
@@ -222,9 +236,16 @@ def analyse(html: str) -> dict:
         },
         "findings": findings,
     }
+    mermaid_lines = [block["line"] for block in scanner.mermaid_blocks]
+    return result, mermaid_lines
 
 
-def run_check(html_file: str) -> dict:
+def analyse(html: str) -> dict:
+    result, _ = _analyse_with_lines(html)
+    return result
+
+
+def run_check(html_file: str, *, verify_render: bool = True) -> dict:
     path = Path(html_file)
     if not path.is_file():
         return {
@@ -242,7 +263,19 @@ def run_check(html_file: str) -> dict:
             "error": {"code": "html_unreadable", "message": str(exc)},
             "findings": [],
         }
-    result = analyse(html)
+    result, mermaid_lines = _analyse_with_lines(html)
+    should_verify = (
+        verify_render
+        and os.environ.get("PRESENT_SKIP_RENDER_CHECK") != "1"
+        and result["counts"]["mermaid_blocks"] > 0
+        and result["counts"]["library_inlined"]
+    )
+    if should_verify:
+        render_findings = _load_sibling("render_check.py").check_render(
+            str(path), source_lines=mermaid_lines
+        )
+        result["findings"].extend(render_findings)
+        result["success"] = not any(f["severity"] == "error" for f in result["findings"])
     result["html_file"] = str(path)
     return result
 
