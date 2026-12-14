@@ -45,4 +45,3 @@
 | [`benchmark-checklist`](workflow/benchmark-checklist/SKILL.md) | 用户 | 性能测量 | 报告或采信性能数字前的测量核查, 覆盖公平调优, 重复与统计, 错误计数, 收益上限, 结论边界与 PR 主数字. |
 | [`fix-bugs`](workflow/fix-bugs/SKILL.md) | 模型 | 问题修复回路 | 分档修 bug: 复现变红, 定根因, 定方案守红线, 修复复验与影响面核查 (疑难手法按需加载). |
 | [`explain-diff`](workflow/explain-diff/SKILL.md) | 用户 | 交付讲解 | 生成包含背景, 主旨, 证据, 合并风险和测验的交互式 diff 讲解页. |
-| [`codebase-map`](workflow/codebase-map/SKILL.md) | 用户 | 按需代码库可视化 | 代码库结构与依赖可视化: 分析+常驻服务 (build/serve/stop 三子命令), 只由用户手动调用. |
