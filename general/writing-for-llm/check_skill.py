@@ -1,4 +1,4 @@
-"""检查 skill frontmatter 中不需要语言判断的硬约束. 仅依赖标准库."""
+"""检查 skill frontmatter 与 codex 元数据中不需要语言判断的硬约束. 仅依赖标准库."""
 
 import argparse
 import json
@@ -15,6 +15,7 @@ PLAIN_NON_TEXT = re.compile(
     r"(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?|\.inf|\.nan))\Z",
     re.IGNORECASE,
 )
+OPENAI_YAML = "policy:\n  allow_implicit_invocation: false\n"
 
 
 def scalar(raw: str) -> str:
@@ -35,6 +36,34 @@ def scalar(raw: str) -> str:
     if PLAIN_NON_TEXT.fullmatch(value) or value.startswith(("|", ">", "{", "[", "*", "&", "!")):
         raise ValueError("不是可确认的单行文本, 请改写或用引号标明字符串")
     return value
+
+
+def implicit_invocation(openai_yaml: Path) -> str | None:
+    """按行读取 policy.allow_implicit_invocation 的原始值; 缺失返回 None."""
+    in_policy = False
+    for line in openai_yaml.read_text(encoding="utf-8").splitlines():
+        if line.strip() == "policy:":
+            in_policy = True
+        elif in_policy and line.startswith(" "):
+            key, _, value = line.strip().partition(":")
+            if key == "allow_implicit_invocation":
+                return value.strip()
+        elif in_policy:
+            break
+    return None
+
+
+def check_codex(path: Path, user_invoked: bool) -> list[str]:
+    """codex 不读 disable-model-invocation, 由 agents/openai.yaml 承担同样语义."""
+    openai_yaml = path.parent / "agents" / "openai.yaml"
+    if user_invoked:
+        if not openai_yaml.is_file():
+            return ["用户调用 skill 缺 agents/openai.yaml"]
+        if openai_yaml.read_text(encoding="utf-8") != OPENAI_YAML:
+            return [f"agents/openai.yaml 内容应仅为: {OPENAI_YAML!r}"]
+    elif openai_yaml.is_file() and implicit_invocation(openai_yaml) == "false":
+        return ["模型调用 skill 的 agents/openai.yaml 不得设 allow_implicit_invocation: false"]
+    return []
 
 
 def check(path: Path) -> list[str]:
@@ -81,6 +110,7 @@ def check(path: Path) -> list[str]:
         errors.append("description 必须是单行非空文本, 才能可靠检查")
     elif mode == "false" and ":" in description:
         errors.append("模型调用的 description 不能包含冒号")
+    errors.extend(check_codex(path, mode == "true"))
     return errors
 
 

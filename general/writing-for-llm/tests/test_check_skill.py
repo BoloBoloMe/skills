@@ -24,12 +24,18 @@ class CheckSkillTests(unittest.TestCase):
         self.path.write_text(text, encoding="utf-8")
         return checker.check(self.path)
 
+    def write_openai_yaml(self, text=checker.OPENAI_YAML):
+        target = self.path.parent / "agents" / "openai.yaml"
+        target.parent.mkdir(exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
     def test_valid_modes(self):
-        for flag, description in [("", "自动调用"), ("disable-model-invocation: true\n", "'人工: 调用'")]:
-            with self.subTest(flag=flag):
-                self.assertEqual([], self.check_text(
-                    f"---\nname: sample-skill\ndescription: {description}\n{flag}---\n正文"
-                ))
+        self.write_openai_yaml()
+        self.assertEqual([], self.check_text(
+            "---\nname: sample-skill\ndescription: '人工: 调用'\ndisable-model-invocation: true\n---\n正文"
+        ))
+        (self.path.parent / "agents" / "openai.yaml").unlink()
+        self.assertEqual([], self.check_text("---\nname: sample-skill\ndescription: 自动调用\n---\n正文"))
 
     def test_name_rules(self):
         errors = self.check_text("---\nname: SampleSkill\ndescription: 有效\n---\n")
@@ -55,6 +61,18 @@ class CheckSkillTests(unittest.TestCase):
                     f"---\nname: sample-skill\ndescription: 触发条件\ndisable-model-invocation: {value}\n---\n"
                 )
                 self.assertTrue(any("disable-model-invocation" in error for error in errors))
+
+    def test_codex_metadata(self):
+        user = "---\nname: sample-skill\ndescription: 摘要\ndisable-model-invocation: true\n---\n"
+        model = "---\nname: sample-skill\ndescription: 触发条件\n---\n"
+        self.assertTrue(any("openai.yaml" in e for e in self.check_text(user)))
+        self.write_openai_yaml("policy:\n  allow_implicit_invocation: \"false\"\n")
+        self.assertTrue(any("openai.yaml" in e for e in self.check_text(user)))
+        self.write_openai_yaml()
+        self.assertEqual([], self.check_text(user))
+        self.assertTrue(any("openai.yaml" in e for e in self.check_text(model)))
+        self.write_openai_yaml("policy:\n  allow_implicit_invocation: true\n")
+        self.assertEqual([], self.check_text(model))
 
     def test_missing_header_and_duplicate_name(self):
         self.assertTrue(self.check_text("name: sample-skill"))
