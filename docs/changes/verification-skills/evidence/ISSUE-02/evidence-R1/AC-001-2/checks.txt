@@ -1,2 +1,0 @@
-PASS  stdout == 'HELLO, ADA!\n'
-PASS  exitcode == 0

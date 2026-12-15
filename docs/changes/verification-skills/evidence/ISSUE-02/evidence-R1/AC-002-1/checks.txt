@@ -1,2 +1,0 @@
-PASS  stdout == '3\n'
-PASS  exitcode == 0

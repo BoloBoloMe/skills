@@ -1,3 +1,0 @@
-$ python3 tool.py count --file notes.txt
-3
-[exit=0]

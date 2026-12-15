@@ -1,2 +1,0 @@
-PASS  stdout == '{"name": "Ada", "greeting": "Hello, Ada!"}\n'
-PASS  exitcode == 0

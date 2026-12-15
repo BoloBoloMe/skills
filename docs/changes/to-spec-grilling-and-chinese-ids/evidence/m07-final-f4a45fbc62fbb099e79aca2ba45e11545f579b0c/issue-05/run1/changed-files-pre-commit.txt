@@ -1,1 +1,0 @@
- M workflow/verify-change/SKILL.md

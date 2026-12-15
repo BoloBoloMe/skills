@@ -1,3 +1,0 @@
-$ python3 tool.py count --file notes.txt --chars
-17
-[exit=0]

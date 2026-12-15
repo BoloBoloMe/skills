@@ -1,3 +1,0 @@
-$ python3 tool.py greet --name Ada
-Hello, Ada!
-[exit=0]

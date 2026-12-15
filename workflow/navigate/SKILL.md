@@ -23,7 +23,7 @@ disable-model-invocation: true
 - `poc` (AFK): 按 `software-engineering-consensus` skill 的 PoC 规则做技术可行性实验并写结论与依据入产物; 未证实项仅在我裁决终止时关闭并移出验收依赖.
 - `deliberate` (HITL): 仅方向未定或存在重大分歧时调用 `deliberate` skill 盘问固化决策; 方向已定直接进 `spec`.
 - `spec` (HITL): 调用 `to-spec` skill 同场盘问产品, 技术与验证方案并交付 `PRODUCT.md` 与 `TECHNICAL.md`.
-- `execution-plan` (AFK): 跨模块大变更或长时 AFK 任务使用, 调用 `to-execution` skill 交付 `EXECUTION.md` 与 `issues/`.
+- `execution-plan` (AFK): 跨模块大变更或长时 AFK 任务使用, 调用 `to-execution` skill 交付 `EXECUTION.md` 与 `issues/`; issues 止于实施切片及其自验证, 独立验证与验收归 `verification`/`acceptance` 节点, 不拆成 issue.
 - `implementation` (AFK): 单切片按权威输入与 `verification-contract` skill 端到端闭环, 证据落盘 `<output_dir>/DEV-EVIDENCE.md` 并记评审 `<基准点>` 与目标提交; 多切片调用 `drive-execution` skill.
 - `verification` (AFK): 按 [独立验证与返工](reference/VERIFICATION.md) 派干净上下文非作者独立执行.
 - `task` (AFK/HITL): 目的地要求的一次性准备或基线采集操作, 不归属其他节点类型时使用.

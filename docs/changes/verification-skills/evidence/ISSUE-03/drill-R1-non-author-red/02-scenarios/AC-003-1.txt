@@ -1,3 +1,0 @@
-$ python3 tool.py export --name Ada
-{"name": "Ada", "greeting": "Hello, Ada!"}
-[exit=0]

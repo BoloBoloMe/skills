@@ -56,7 +56,7 @@ skipped=1 的唯一条目 (-v 原件逐字): `NativeContainerValidationTests.tes
 - 未映射的 OSError (如 EFBIG/EACCES, 也包括 ENOSPC/EMFILE) 仍从 `agy_token` 原样抛出, 由调用方泛化处理. `runtime.main` 脱敏为 exit 2, 宿主按原因/结果未知提示复核副本. 只有代码已映射的 errno 才有固定原因, 不宣称所有异常都走固定原因. 既有 RLIMIT_FSIZE 回归验证了 EFBIG 路径保留原副本并清理临时文件, 未逐一注入其余 errno.
 - rename 真目录 (非软链) 后写入仍跟着被搬走的目录走, payload 可能不在 canonical 路径 (即原来的固定路径), 宿主仍可能记 updated. 独立复核实际为 overwrite 两轮各 600 次, 成功与原路径缺失均为 599/598; 不是本轮作者新实跑, 原件说明见 `ROUND3-IMPACT-REVIEW.md` N3 与 `/tmp/round3-review-p4/leaf_move_race.py`. 触发前提是能在 HOME 内 rename 目录项, 即容器用户本身有该权限; 这是同权限进程造成的写入完整性/记账限制, 不是软链重定向泄漏. 宿主接受此限制, 不再扩防护.
 - `agy_running` 的进程名称/路径匹配仍是 fail-open 方向, 即漏掉真实 agy 进程时可能当成未运行并允许更新. 真实进程形态尚未验证; 当前最终返回码 1 被当作未运行, 非 0/1 仍拒绝, 不等于所有探测错误都被放行. 本轮不修, 不把现有探测宣称为已证明 agy 退出.
-- 只读探测与写入在"HOME 本身不存在"这一组合下说法不一致: 探测报 missing, 写入报 DIR_OPEN. 本产品中 HOME 必然存在 (容器固定 /home/bolo), 该组合不可达, 故不改为一致, 仅记录. 由 ROUND4-IMPACT-REVIEW 提出, 宿主判定接受.
+- 只读探测与写入在"HOME 本身不存在"这一组合下说法不一致: 探测报 missing, 写入报 DIR_OPEN. 本产品中 HOME 必然存在 (容器固定 /home/bolo), 该组合不可达, 故不改为一致, 仅记录. 该限制由影响面复核提出, 宿主判定接受.
 - R2 现按宿主决定对齐为版本相等 + 官方清单自带 SHA512, 不构成独立摘要钉扎. 后续镜像批次联网时, 须将实际产物摘要记为固定值, 明确校验的是下载包还是解包后的二进制, 再升级为真钉扎. 本轮不下载/不联网, 不核验旧 SHA256.
 
 ## 第三轮更正与新复跑

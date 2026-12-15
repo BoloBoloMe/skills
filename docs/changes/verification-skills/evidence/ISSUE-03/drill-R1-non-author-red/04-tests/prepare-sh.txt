@@ -1,3 +1,0 @@
-$ bash prepare.sh
-built dist/app.txt
-[exit=0]

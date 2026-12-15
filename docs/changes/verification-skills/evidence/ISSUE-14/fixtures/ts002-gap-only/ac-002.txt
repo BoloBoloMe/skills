@@ -1,3 +1,0 @@
-command: bin/wordcount --file samples/notes.txt
-exit: 0
-stdout: 2

@@ -1,3 +1,0 @@
-=== BR-001 supplement: python3 greet.py --name 'Bo Li'
-Hello, Bo Li!
-exit=0

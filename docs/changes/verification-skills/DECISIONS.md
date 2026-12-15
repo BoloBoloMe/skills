@@ -519,6 +519,12 @@
 - 来源: 本变更 `evidence/ISSUE-17/`, `evidence/ISSUE-18/`, `evidence/ISSUE-19/`, `evidence/ISSUE-20/`, `evidence/ISSUE-21/`, `evidence/ISSUE-22/`, `evidence/ISSUE-23/` 的原始受控演练与修复记录, 清理前提交 66c76acebcd03e727d68b266ce65a17fa41b229d; ISSUE-18 实现 b686d9d, ISSUE-21 实现 20afd79b0027349484ea0f56d43d3cb983e96941, ISSUE-22 实现 ba890cccf54fa808c80c011cfe3c3b00b71a9bb9.
 - 内容: 后续实施证据与 F024 的规格阶段是不同时间点, 不覆盖 F024 原文. blast-radius/benchmark 受控红绿真实 pi 会话使用临时项目技能副本, 原始输入/输出/脚本/转录保留; 内部实验不顶替产品入口, 成品不可达为夹具构造, 不是生产故障. 红轮并非所有错误都实际跑红, 不能夸成完整反事实证明. ISSUE-21/22/23 只改视角/重复规则/粗估例外文本/来源节数, 未另做真实会话演练. 当轮快层记录 6 failed/659 passed/2 skipped/103 deselected, 失败与记录基线相同, 不算全绿. 来源更正明确上游原本已有 disable-model-invocation, 汉化不构成调用模式改变, check_skill 不校验内容或标题完整性. 两项配方工具后来已按 ADR 0027 删除, 不由旧演练恢复入口; 其余流程后续按 ADR 0028 精简. 本次不重验或宣称全局部署有效.
 
+### F026 证据原件清理 (2026 清理轮)
+- 状态: 当前有效
+- 来源: 用户本轮明确选择"蒸馏后删除"归档原件; 归档规则见 `docs/changes/README.md`.
+- 内容: `evidence/ISSUE-*/` 下逐次演练的会话转录, 原始日志, stdout/stderr/exit-code, 输出样本, 夹具快照与深目录脚本已删除, 只保留每个 issue 的结论与索引文件 (README/TS/TC/AUDIT/DIFF-ANCHORS 等), 以及各 issue 顶层的复跑脚本 (setup-*.sh/py, check-*.py, *.patch, *.diff). 删除前版本可从 Git 提交 `8744a7a13fb5fcdc8eea8b67bc6efb0485e799cf` 追溯.
+- 内容补充: 本条目只描述归档形态变化, 不改 F025 的结论及其适用边界. 保留文件中出现的 `sessions/`, `logs/`, `outputs/`, `raw/` 等路径是清理前位置, 指向的原件已不存在; 文中记录的事实与结论仍在.
+
 ## 问答与决策追溯
 
 下表用于核对完整性, 不替代上文完整决策.

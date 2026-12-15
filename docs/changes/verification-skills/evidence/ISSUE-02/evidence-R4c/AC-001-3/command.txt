@@ -1,1 +1,0 @@
-$ python3 tool.py greet --name Ada --sep \;\ 

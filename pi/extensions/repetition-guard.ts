@@ -4,8 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  * repetition-guard: 检测并中断 assistant 流式输出中的退化死循环.
  *
  * 背景: 中转站 ai-work.changzhi.top 在 reasoning 流上偶发无限重放重复单元
- * (实测 `　<br>` ×1460), 烧 token 直到用户手动 Esc. 详见
- * docs/changes/handoff/2026-08-24-repetition-loop.md.
+ * (实测 `　<br>` ×1460), 烧 token 直到用户手动 Esc.
  *
  * 三层防线:
  *   L1 位置: thinking 与正文 (text) block 都做周期检测.

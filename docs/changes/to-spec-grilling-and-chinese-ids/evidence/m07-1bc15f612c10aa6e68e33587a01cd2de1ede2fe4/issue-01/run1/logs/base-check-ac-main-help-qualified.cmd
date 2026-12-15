@@ -1,1 +1,0 @@
-uv run --with gherkin-official python workflow/to-spec/check-ac.py --help 

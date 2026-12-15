@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # 拆分可执行 issue
 
-**规模分流门槛**: 当变更可在单会话内干净完成且无跨模块并发需求时, **无需调用本 skill**, 直接走单切片直通车 (单会话按权威输入与 `verification-contract` skill 端到端闭环留证 -> 非作者独立会话合并执行 `code-review` + `verify-change` 实跑取证 -> 我验收). 仅跨模块大变更或长时 AFK 任务才调用本 skill. 本 skill 只交付执行拆分, 不启动编码.
+本 skill 只交付执行拆分, 不启动编码.
 
 ## 1. 核对权威输入与领域上下文
 
