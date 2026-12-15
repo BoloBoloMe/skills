@@ -26,4 +26,4 @@
 | 另一 Java 仓库的个人风格观察, 不升级为本仓库规范 | [风格调查](个人代码风格指南/DECISIONS.md) |
 | 验证 skills 后续实施/返工的证据限制 | [验证账本](verification-skills/DECISIONS.md) F025 |
 
-其他既有账本及被引用原件同样按上方规则归档. [ADR 0030](../adr/0030-llm-selection-data-owned-and-distributed-by-skill.md) 补录选型数据自有/随 skill 分发的架构取舍, 更新 ADR 0018 的旧每设备评分目录先例. ADR 0020-0025 的旧流程按后续 ADR 0027/0028 理解, 不据历史文案覆盖当前范围. 本轮无已消歧的新领域术语, 不改词汇表; 易逆转的型号更新/测试入口调整不另建 ADR, 已有架构取舍不重复记录.
+其他既有账本及被引用原件同样按上方规则归档. [ADR 0030](../adr/0030-llm-selection-data-owned-and-distributed-by-skill.md) 补录选型数据自有/随 skill 分发的架构取舍, 更新 ADR 0018 的旧每设备评分目录先例; 该 skill 已由 [ADR 0031](../adr/0031-retire-llm-select-fixed-pairings.md) 撤下, 选型改为固定搭配. ADR 0020-0025 的旧流程按后续 ADR 0027/0028 理解, 不据历史文案覆盖当前范围. 本轮无已消歧的新领域术语, 不改词汇表; 易逆转的型号更新/测试入口调整不另建 ADR, 已有架构取舍不重复记录.

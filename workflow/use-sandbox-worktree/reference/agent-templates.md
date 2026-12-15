@@ -7,7 +7,7 @@
 模板声明与模型清单以 `agent-templates/<名>/{template,models}.json` 为准, 用 `scripts/agent-template.py --help` 查 `list/show/validate/render` 参数. birth 未传 `--agent-template` 会要求选择, 即使仅一候选也由我选; 确认前模板变化会使原批准失效.
 全部待决事项完成后保存固定快照. installer 核对容器完整 ID/仓库/母体/令牌/摘要, 配置/权限/凭据/各客户端本地解析/网关 `GET /v1/models` 全过才标 `born`; 本地可生成配置不代表真实请求/工具流兼容.
 失败留 `stage=agent-template-failed`, 不交付, 修复后重跑同一 `birth` 复用快照. 已装配置仅网关失败时只重验已有 Key; `resume` 不补装, 只核对已成容器的固定配置与目标, 不换 Key 或覆写我的手工改动.
-`cliproxyapi` 给 Pi/Kimi Code 提供网关完整清单, Codex 固定使用 Responses 且只列 GPT 模型; Claude Code 渲染 `~/.claude/settings.json` 连接本机 CLIProxyAPI 根地址 (`http://host.containers.internal:8317`, 开模型发现与三档别名映射, 不含明文密钥). `llm-select` 的别名限制不缩减客户端清单. 模板数据更新只影响新创建, 已固定快照保持不变; 镜像契约与分发见 [镜像准备](image-prep.md) 和 [维护](maintenance.md).
+`cliproxyapi` 给 Pi/Kimi Code 提供网关完整清单, Codex 固定使用 Responses 且只列 GPT 模型; Claude Code 渲染 `~/.claude/settings.json` 连接本机 CLIProxyAPI 根地址 (`http://host.containers.internal:8317`, 开模型发现与三档别名映射, 不含明文密钥). 模板数据更新只影响新创建, 已固定快照保持不变; 镜像契约与分发见 [镜像准备](image-prep.md) 和 [维护](maintenance.md).
 
 ## 凭据注入与验收边界
 

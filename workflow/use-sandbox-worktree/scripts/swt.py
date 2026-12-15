@@ -132,12 +132,6 @@ CHROMIUM_RESOLVE_PIPELINE = (
 SKILLS_HOST_DIR = Path.home() / ".agents" / "skills"
 SKILLS_CONTAINER_DIR = "/home/bolo/.agents/skills"
 
-# 兼容旧版 llm-select 的独立数据目录只读挂载. 新版数据随 skill 分发并由上方
-# skills 挂载提供, 默认不再读此目录; 保留挂载供旧版或显式 --scores/--catalog 使用.
-# 缺失/权限不足时软跳过并告警, 不影响新版 skill, 不阻断 birth.
-LLM_SELECT_HOST_DIR = Path.home() / ".agents" / "llm-select"
-LLM_SELECT_CONTAINER_DIR = "/home/bolo/.agents/llm-select"
-
 # Maven 配置是可选挂载. host 常见权限为 ~/.m2 0700 / settings.xml 0600,
 # rootless bind 后容器 bolo 无法读取, 故 birth 只在源文件存在且可读时把副本
 # 放进受保护的 runtime 目录, 再将副本只读挂到 Maven 默认路径.
@@ -3068,46 +3062,6 @@ def assert_skills_mountable(skills_dir: Path) -> list[str]:
     return projects
 
 
-def assert_llm_select_mountable(llm_select_dir: Path) -> bool:
-    """前置检查 host llm-select 数据目录, 可挂返回 True (调用方加只读挂载).
-
-    与 assert_skills_mountable 同权限判据 (rootless uid 映射下容器 bolo 只能靠
-    other 权限位读 host 树: 目录需 o+rx, 文件需 o+r), 但语义不同: llm-select 是
-    旧版可选数据, 缺失或权限不足只告警并返回 False. 新版默认使用 skills
-    挂载中的随附数据, 不依赖此目录, 不阻断 birth.
-    """
-    if not llm_select_dir.is_dir():
-        print(f"[SWT] host 无 llm-select 数据目录 ({llm_select_dir}), "
-              f"旧数据不挂载; 新版使用 skill 随附数据", file=sys.stderr)
-        return False
-    offenders: list[str] = []
-    for root, dirs, files in os.walk(llm_select_dir):
-        rel_root = Path(root).relative_to(llm_select_dir)
-        # 目录需同时可搜 (o+x) 与可列 (o+r), 缺一都算非全局可读; 单靠 o+R 但无
-        # o+x 时容器连路径都进不去 (旧写作 `if not st_mode & 0o005` 是二者任一,
-        # 与 "目录需 o+rx" 的文案不符, 会让坏挂载静默通过).
-        if (os.stat(root).st_mode & 0o005) != 0o005:
-            offenders.append(f"{rel_root}/ (目录需 o+rx)")
-        for name in files:
-            try:
-                st = os.stat(Path(root) / name)
-            except OSError:
-                # 坏软链/竞态删除: 不得因此抛异常拖垮 birth, 按不可读点名
-                offenders.append(f"{rel_root / name} (无法 stat, 按不可读计)")
-                continue
-            if not (st.st_mode & 0o004):
-                offenders.append(f"{rel_root / name} (文件需 o+r)")
-        dirs[:] = [d for d in dirs if d not in (".venv", "venv", "__pycache__", ".git")]
-    if offenders:
-        shown = ", ".join(offenders[:5])
-        more = f" ...等共 {len(offenders)} 项" if len(offenders) > 5 else ""
-        print(f"[SWT] host llm-select 数据目录存在非全局可读路径: {shown}{more}; "
-              f"跳过旧数据挂载; 新版使用 skill 随附数据 (旧数据 chmod o+rX 后可挂载)",
-              file=sys.stderr)
-        return False
-    return True
-
-
 def stage_maven_settings(source: Path, records_root: Path, identity: str, name: str) -> Path | None:
     """可选 Maven 配置: 容器可读的快照放在 host 私有目录, 不改 host 原文件权限.
 
@@ -3257,10 +3211,6 @@ def create_and_start_container(args: argparse.Namespace, repo: Path, image: dict
     command.extend(["-v", f"{SKILLS_HOST_DIR}:{SKILLS_CONTAINER_DIR}:ro"])
     for rel_project in skill_projects:
         command.extend(["-v", f"{SKILLS_CONTAINER_DIR}/{rel_project}/.venv"])
-    # llm-select 数据目录只读挂载 (见 assert_llm_select_mountable): 缺失/权限不足
-    # 时软跳过, 不动 birth.
-    if assert_llm_select_mountable(LLM_SELECT_HOST_DIR):
-        command.extend(["-v", f"{LLM_SELECT_HOST_DIR}:{LLM_SELECT_CONTAINER_DIR}:ro"])
     # Maven 配置可选: 源缺席/不可读就跳过, 不让 podman 为缺失的单文件造目录.
     maven_settings = stage_maven_settings(MAVEN_SETTINGS_HOST, records_root, identity, name)
     if maven_settings is not None:

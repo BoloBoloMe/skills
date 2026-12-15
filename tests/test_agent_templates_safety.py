@@ -1391,7 +1391,6 @@ class ImagePinTests(TemporaryCase):
                 mock.patch.object(self.swt, "host_wayland_socket", return_value=None), \
                 mock.patch.object(self.swt, "stage_agent_prompts", return_value=self.root / "prompts"), \
                 mock.patch.object(self.swt, "assert_skills_mountable", return_value=[]), \
-                mock.patch.object(self.swt, "assert_llm_select_mountable", return_value=False), \
                 mock.patch.object(self.swt, "stage_maven_settings", return_value=None), \
                 mock.patch.object(self.swt, "inspect_container", return_value={"Id": CID}), \
                 mock.patch.object(self.swt, "refresh_container", return_value={"name": "testbox", "record": {}}):

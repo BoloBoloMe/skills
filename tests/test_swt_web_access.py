@@ -218,7 +218,7 @@ class TestBirthPublishesWebPort(unittest.TestCase):
 
     def test_create_command_ends_with_pinned_image_id(self):
         """回归: 镜像参数必须是 create 命令最后一个参数, 且用不可变本地 ID 而不是 tag
-        (旧 bug: llm-select `-v` 落到 IMAGE 之后变成容器命令, 挂载失效)."""
+        (旧 bug: `-v` 挂载参数落到 IMAGE 之后变成容器命令, 挂载失效)."""
         fake = self._run_create()
         self.assertIsNotNone(fake.create_command)
         self.assertEqual(fake.create_command[-1], "sha256:" + "9" * 64,

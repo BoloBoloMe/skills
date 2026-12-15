@@ -178,7 +178,6 @@ def test_birth_persists_required_reason_using_only_fixture_skills(monkeypatch):
         skills = fixture.root / "fixture-skills"
         shutil.copytree(SCRIPTS.parent, skills / "use-sandbox-worktree", ignore=shutil.ignore_patterns("__pycache__"))
         monkeypatch.setattr(swt, "SKILLS_HOST_DIR", skills)
-        monkeypatch.setattr(swt, "LLM_SELECT_HOST_DIR", fixture.root / "no-llm-select")
         monkeypatch.setattr(swt, "MAVEN_SETTINGS_HOST", fixture.root / "no-maven-settings")
         name = "swt-network-birth-" + uuid.uuid4().hex[:10]
         fixture.container_names.append(name)

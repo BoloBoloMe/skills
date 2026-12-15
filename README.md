@@ -11,7 +11,6 @@
 | [`access-web`](general/access-web/SKILL.md) | 模型 | 网页搜索, 正文提取, 文件下载, 截图, 登录和 JS 交互. |
 | [`grilling`](general/grilling/SKILL.md) | 模型 | 通过决策树分轮盘问, 逐步敲定设计决策. |
 | [`handoff`](general/handoff/SKILL.md) | 用户 | 将当前会话压缩成脱敏交接文档, 供后续 agent 接手. |
-| [`llm-select`](general/llm-select/SKILL.md) | 用户 | 根据仓库维护的评分卡/价格表和任务画像, 为子代理选择模型与 thinking 档位. |
 | [`mailbox`](general/mailbox/SKILL.md) | 模型 | 会话间收发信与信箱维护. |
 | [`present`](general/present/SKILL.md) | 用户 | 把内容生成自包含 HTML 页面, 经常驻 web 服务交付已确认的局域网地址. |
 | [`red-team`](general/red-team/SKILL.md) | 用户 | 从反方分析既有观点, 找出薄弱前提并提出替代主张. |

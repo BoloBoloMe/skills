@@ -25,7 +25,7 @@ disable-model-invocation: true
 ## 3. 执行或派发非作者独立验证
 
 首轮与复验均须由未参与本次实现与修复的非作者操作 (复验见 [REVERIFY.md](REVERIFY.md)), 用可核对事实确认未参与; 无可用非作者时报告受阻, 不回退作者自验.
-- **组织模式派工**: 会话工具默认调用 `use-herdr` skill 并按其 `launch.md` 启动, 选型调用 `llm-select` skill; 派工单只给目标提交, 权威输入路径, 证据目录, [SCENARIO-CHECK.md](reference/SCENARIO-CHECK.md) 与 [EVIDENCE.md](reference/EVIDENCE.md), 不给实现对话, 作者设计理由或自证结论.
+- **组织模式派工**: 会话工具默认调用 `use-herdr` skill, 以独立验证任务选型并启动; 派工单只给目标提交, 权威输入路径, 证据目录, [SCENARIO-CHECK.md](reference/SCENARIO-CHECK.md) 与 [EVIDENCE.md](reference/EVIDENCE.md), 不给实现对话, 作者设计理由或自证结论.
 - **实跑要求** (组织派工与直跑通用): 调用 `verification-contract` skill 从产品对外入口实跑并留存原件; 涉性能结论点名调用 `benchmark-checklist` skill, 涉深层安全事实点名调用 `blast-radius` skill.
 
 完成标准: 每个可执行组均由非作者按隔离要求实跑并留存原件.
