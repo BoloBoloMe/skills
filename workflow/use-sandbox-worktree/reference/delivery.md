@@ -1,24 +1,20 @@
-# 接入信息与交付
+# 接入与交付
 
-birth/resume 成功或交付健康容器入口前必读. 只用目标容器的实际 STATE 与脚本输出, 缺项附原因; 不自动开页, 不整段粘贴 JSON. 审批问题按 [主文件](../SKILL.md#调用与审批) 用大白话问; 以下登录命令是供我实际使用的入口, 不是让我审批工具原文.
+1. **核对回信目标.** 调用 `mailbox` skill, 按 pi 流程开启或复用本会话取信, 核实返回的会话身份和运行状态. 对照目标母体的 `host-session-id` 与容器 `~/docs/identity.md`. 回信固定给创建者, resume 不改投. 当前已监听不能证明原会话在线. 交付后保留本会话取信, 不动其他会话.
+   完成标准: 分别说明当前取信状态和实际收件会话, 未登记, 无法核实或不一致时明确告知我.
+2. **核实任务条件和风险.** 有任务先读 [任务条件](task-conditions.md), 无任务标未检查. 按 [风险](risks.md) 只列目标实际存在的访问面和凭据风险.
+   完成标准: 每项结论都有对应证据或缺口, 不用登录成功或配置可解析代替业务检查.
+3. **分区交付.** 阻塞和降级在前. 取本次脚本输出和目标实测值. 复用时按容器名查 `list` 的 `access-entries`, pi 中也可用 `/list-sandbox` 查看. 不整段转发记录. 缺项说明原因, 不交付占位符. 命令独立代码块, URL 独立成行, 不自动打开.
 
-1. **核对宿主取信.** 调用 `mailbox` skill, 按其 pi 分支用 `mailbox_listen(action="start")` 开启/复用当前宿主会话取信, 核对 `mailboxSessionId` 等于当前会话且 `running=true`. 与目标创建记录/`identity.md` 的原回信会话对照, 不同则说明仍回原创建者, resume 不改投. 不可用时如实报未监听; 交付后保留本会话守护, 不动其他会话.
-   完成标准: 当前监听状态与容器实际回信目标均已核实, 不把当前已监听误报为原会话能收信.
-2. **核对任务条件与风险.** 有具体任务时按 [任务条件](task-conditions.md) 检查, 无任务标未检查. 按 [风险](risks.md) 声明目标实际存在的访问面与凭据风险; 可登录/客户端配置可解析不代表依赖, 推理或工具流已通过.
-   完成标准: 条件结论对应实测证据, 未检查与降级有原因, 风险没有被入口可用掩盖.
-3. **分区交付入口.** 阻塞/降级放最前, 命令独立代码块, URL 独立成行; 同一事实只报告一次. 按下表使用目标实值, 缺项不猜.
+   | 分区 | 交付规则 |
+   |---|---|
+   | 概况 | 容器名, 分支, 全部母体路径, Git 桥, 网络, 取信状态 |
+   | SSH | 本机和已确认的局域网入口. 端口按目标 `ssh-port` 或 `podman port` 核对 |
+   | Herdr | 核对 `herdr-machine` 的状态, ID 和标签. 宿主侧栏选容器名. 本机和局域网的 `herdr --remote` 命令只供普通终端, 不在 Herdr 内嵌套 |
+   | Web | 有 `web-port` 时给本机和已确认的局域网 URL. 区分端口映射与实际服务可用 |
+   | noVNC | 只在 `display=ok` 时给入口. 本机取 `vnc-port`, 局域网另需 `vnc-lan-port` 和已确认地址. 旧容器仅本机映射时说明开放局域网需确认重建 |
+   | 窗口直飞 | 单列 `host-display`. 有 headed 脚本时取本次工具生成的设备命令和前提, 按目标 SSH 端口核对. 地址未确认不拼接 |
+   | 账户和路径 | 给目标 SSH 账号和固定登录密码. 私钥与密码文件只给 `ssh_private_key/password_file` 路径. 列 `clone_dir`, 容器 `~/docs/`, 只读 skill 库和 Maven 快照情况, 说明 agy 登录归容器 |
+   | 检查与风险 | 附步骤 2 结论, 提醒母体只读 |
 
-   | 分区 | 内容 |
-   | --- | --- |
-   | 概况 | 容器名, 分支, 全部母体路径, Git 桥/网络/取信状态 |
-   | SSH | 本机 `ssh -p <ssh-port> bolo@127.0.0.1`, 局域网 `ssh -p <ssh-port> bolo@<已确认host-LAN-IP>`; 端口取目标 STATE/`podman port`, 地址未确认则不附局域网入口 |
-   | Herdr | 核对 `herdr-machine.status/id/label`, 宿主侧栏选容器名; 备选普通终端命令 `herdr --remote ssh://bolo@<地址>:<ssh-port>`, 不在 Herdr 内嵌套启动 |
-   | Web | 有 `web-port` 时列本机与已确认局域网 `http://<地址>:<web-port>` |
-   | noVNC | 本机 `http://127.0.0.1:<vnc-port>/vnc.html?resize=scale`, 局域网 `http://<已确认host-LAN-IP>:<vnc-lan-port>/vnc.html?resize=scale`; 旧容器缺 `vnc-lan-port` 仅交本机, 说明需确认后重建才能开放局域网 |
-   | 显示/窗口直飞 | 汇报 `host-display` 的 `ok/degraded/absent`; 有 headed 脚本时调用 `mailbox` skill, 以其 `reference/pull-window.md` 的模板代入实值, 附设备前提 |
-   | 凭据与路径 | 账户 `bolo`, SSH 密码 `sandbox`; 私钥/密码文件只给目标记录的 `ssh_private_key/password_file` 路径, 代码路径取 `clone_dir`, 小抄在 `~/docs/{identity,network,web-ports,agents}.md`, skill 库只读挂载; 报告可选 Maven 快照; `agy` 仅安装 CLI, 不复制宿主登录凭据 |
-   | 检查与风险 | 附步骤 2 的分项结论与风险, 提醒母体只读; 网络/显示检查范围不扩充为任务通过 |
-
-   完成标准: 所有适用分区都有可用实值或缺项原因, 当前入口与目标绑定一致, 没有把占位符当成可直接打开的网址.
-
-pi 的 `/list-sandbox` 可按同分区查阅详情且不注入 LLM 上下文.
+   完成标准: 每个适用入口有目标实值或缺项原因, 同一事实只报告一次. 局域网地址只用已确认值, 不把自动发现的候选地址当作确认.

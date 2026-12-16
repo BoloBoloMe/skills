@@ -1,9 +1,7 @@
-# 容器存续时的使用说明
+# 使用运行中的容器
 
-接入运行中容器, 审阅母体或排查展示/登录窗口时读本文件 (编码由容器内 pi 完成, 母体只读纪律见 [SKILL.md](../SKILL.md)). 接入实值与取信核对统一见 [交付](delivery.md).
-
-- **SSH 与 Herdr 委派**: 宿主 Herdr 直接选侧栏容器名; CLI 控制前调用 `use-herdr` skill 并读其 `machine.md`, 统一带 `--machine <id>` 并在远端重新发现 pane/agent ID. 委派先确认远端 agent idle; 需确定性批处理可用 `pi -p "<任务>"`.
-- **向 host 发信**: 容器内 `~/docs/identity.md` 记有创建者 host `sessionId`, 经 `mailbox` skill 定向投信; 宿主交付前开启持续取信并核对双方 `sessionId` 一致性.
-- **Web 展示**: 容器 8800-8805 映射到宿主 `0.0.0.0` 动态端口 (8800 专供 `present` skill 容器分支, 8801+ 供 `navigate` 等按需服务; 容器内读 `SWT_HOST_LAN_IP` 与 `SWT_HOST_WEB_PORT`..`_6`, 缺值先自查再经信箱问宿主, 禁猜).
-- **显示栈与登录窗口**: display 镜像提供 noVNC (6080 开放局域网无认证, 风险见 [risks.md](risks.md)); 手动控制 `podman exec <容器名> swt-vnc start|stop|status`, 深度诊断 `uv run python <skill目录>/scripts/swt.py display-check --repo <主仓> --name <容器>`. headed 浏览器优先宿主 Wayland 直通, 失败退 noVNC (`DISPLAY=:99`), 远程设备拉窗见 [pull-window.md](pull-window.md).
-- **旧容器 Kimi 登录**: 新模板用固定 Key 无需 `/login`; 旧容器须独立 `/login` 禁复制宿主 OAuth (防 refresh token 轮换互踢). 多容器历史同推同母体遇分叉时在容器内 fetch/解冲突/重推.
+- **委派**: 操作远端 Herdr 前调用 `use-herdr` skill. 先核对目标 machine, 再在该 machine 上查窗格和 agent, 宿主 ID 不能代用. 确认远端 agent 空闲再派活. 批处理可用 `pi -p "<任务>"`.
+- **回信**: 调用 `mailbox` skill, 按容器 `~/docs/identity.md` 的创建者 sessionId 定向投递. 未登记或离线时报告, 不猜替代会话.
+- **Web**: 容器 8800 供 `present`, 8801 供 `navigate`. 其他服务先核实空闲映射. 给我入口前按容器 `~/docs/web-ports.md` 核实宿主映射. 端口可从局域网访问, 只展示可公开内容.
+- **显示**: headed 浏览器优先宿主 Wayland. 入口退出 `86` 读 [窗口直飞](pull-window.md); 需诊断或手动控制显示栈读 [操作排查](ops.md). 交付桌面入口按 [接入与交付](delivery.md).
+- **Kimi 登录**: 固定模板用客户端 Key. 需要独立登录的旧容器在容器内 `/login`, 复制宿主 OAuth 会导致令牌轮换冲突.

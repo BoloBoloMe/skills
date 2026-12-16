@@ -6,46 +6,50 @@ disable-model-invocation: true
 
 # 宿主 worktree 与 sandbox 容器
 
-一对 = 宿主 Git worktree (母体) + 克隆它的 sandbox 容器. 每个母体至多绑定一个未终结容器, 停止也占额, 不同母体可并存. 你在宿主管生命周期与接入, 开发交容器内 pi; 母体只用于审阅/diff/不改跟踪文件的试跑, 跟踪文件变脏会拒绝容器 push.
-容器经本对 Git 桥只向母体分支快进推送, 可读该仓全部引用与对象, 不接触真实远端. push 落地有秒级延迟, 以母体实际提交为准. 需要接入子模块时读 [子模块绑定](reference/submodules.md).
+容器内 headed 退出 `86` 或设备收到拉窗信, 直接读 [窗口直飞](reference/pull-window.md). 以下流程用于宿主.
+
+你在宿主管理容器, 开发交给容器内 pi. 母体是容器克隆的宿主 worktree. 一份母体只能绑定一个未终结容器, 停止也占用. 母体只用于审阅, diff 和不改跟踪文件的试跑, 否则容器 push 可能被拒.
+容器经本对 Git 桥读取登记仓的全部引用和对象, 只向母体分支快进推送, 不接触真实远端. 落地有延迟, 以母体实际提交为准, 不当作验收.
 
 ## 调用与审批
 
-适用 Linux 宿主的 rootless Podman/pasta, nftables, Git 与 Herdr. 命令中的 `<skill目录>` 解析为本文件所在目录, 用 `uv run python <skill目录>/scripts/swt.py ...` 调用; 显式带 `--repo <主仓>` 防止误操作 skill 仓库. 分支填原文, 母体布局由 `use-worktree` skill 确定. 参数与默认记录根查对应子命令 `--help`; 记录含凭据, 保持私有.
-脚本负责状态检查与收据校验, 你负责把结果解释给我. **审批用大白话**: 说明目标, 要做的变化, 影响/风险与可选结果, 可附推荐及理由, 始终允许暂缓/保留现场; 同次返回的待决事项合并询问, 保留每项选择, 我只需用自然语言答复. `DECIDE` 原文, 收据 ID 与 flags 留作内部执行依据, 默认不贴给我, 不让我翻译命令. 我已明确回答且工具仍认可的选择直接沿用; 新事项, 范围变化或收据失效才重新确认, 并说明变化. 答复不明确时只问缺少的选择, 不代答.
-`birth`/`resume`/`status`/`terminate` 的结果取 `STATE {...}` 与 stderr, 返回码按下表处理. 网络命令另见 [网络维护](reference/network.md); 其中 `--confirm` 接收据 ID, `resume` 的 `--confirm` 只是开关, 按各自 `--help` 映射. 其他工具查其自身返回码, 不把诊断失败当审批请求.
+在 Linux 宿主使用 rootless Podman/pasta, nftables, Git 和 Herdr. 用 `uv run python <skill目录>/scripts/swt.py <子命令>`. `<skill目录>` 取本文件所在目录. 仓库操作显式传 `--repo <主仓>`, 分支用原文. 参数查对应 `--help`. `<records-root>` 取本次指定的记录根, 默认 `~/.agents/sandbox-worktree`. 记录含凭据, 只提取所需字段.
 
-| 返回码 | 处理 |
-| --- | --- |
-| `0` | 核对实际输出, 可能只是幂等无变化, 不据此声称任务条件已通过 |
-| `1` | 读取每条 `DECIDE` 的问题与选项, 按上面的审批方式等我答复, 再由你映射到原选项重跑 |
-| `2` | 用大白话报告输入或前置缺口与下一步 |
-| `3` | 说明已完成部分与残留, 按 `PARTIAL` 指定路径恢复, 不绕过检查或另建资源 |
-| `4` | 报告环境不支持与缺少的能力 |
+你执行命令, 我决定是否批准. 同次待决事项合并用大白话问: 目标, 改动, 影响和风险, 每项可选结果及暂缓保留现场的选择. 可附建议和理由. 我用自然语言答复, 你映射到脚本参数, 不让我翻译 `DECIDE`, 收据或命令. 有效答复直接沿用; 只追问不明确, 新增, 范围变化或收据失效的部分, 说明原因.
 
-完成标准: 每项待决选择都有我的明确答复且工具接受; 受阻时保留现场并说明缺口, 不把等待算完成.
+对 `birth/resume/status/terminate` 核对退出码, stderr 和 `STATE` 行, 后面可能还有入口. `network` 看 `NETWORK`. 其他命令按各自协议, 诊断失败不是审批请求.
+
+| 退出码 | 下一步 |
+|---|---|
+| 0 | 核对实际变化和检查范围, 可能无需改动 |
+| 1 | 逐条读 `DECIDE`, 等我明确答复再重跑. `resume --confirm` 是开关, 网络命令的 `--confirm` 要带收据 ID |
+| 2 / 4 | 分别报告输入或前置缺口 / 环境缺少的能力, 给出下一步 |
+| 3 | 按 `PARTIAL` 说明已做和残留, 保留现场按指示恢复. 不另建资源绕过检查 |
 
 ## 操作流程
 
-1. **只读盘点并定位目标.** 运行 `uv run python <skill目录>/scripts/swt.py status --repo <主仓>`. 从 `STATE.mothers[]` 定位母体, 用容器名关联 `STATE.containers[]` 的实测状态; 顶层兼容字段可能属于另一对, 不能直接当目标状态. 再从该对 `identity` 对应的 `<records-root>/runtime/<identity>.json` 只读核对 `network-change`, status 未完整透出它; 记录不可读时不当作空闲. 多对且目标不明时问我. 按目标状态选择入口:
-   - 有 `network-change`: 先按 [网络维护](reference/network.md) 恢复; 我明确要终结事务原目标时仍走 `terminate`.
-   - `retired`: 仅能 `terminate`.
-   - 创建未完成: 重跑同一 `birth`, 不用 `resume` 补装模板.
-   - 健康运行: 复用, 不为交付入口重建.
-   - 容器停止, Git 桥/规则异常: `resume`; `config.swt-form=false` 时先按 [操作排查](reference/ops.md) 分清工具遗留与配置冲突.
-   - 无记录/`idle`: `birth`; 有容器无记录或绑定不符时保留现场并报告.
-   完成标准: 主仓, 母体, 目标容器及其实际阶段明确, 入口与该状态匹配.
-2. **执行对应分支.** 审批统一按上节处理, 重入沿用固定创建记录.
-   - **新建/补完 `birth`**: 必读 [创建流程](reference/birth.md), 完成母体, 网络, 镜像与模板准备后创建.
-   - **恢复 `resume`**: `uv run python <skill目录>/scripts/swt.py resume --repo <主仓> --name <容器名>`. 核对固定配置/网关/Herdr/显示, 需要批准时答复后加 `--confirm`; 不重装或换 Key, 显示失败可降级终端.
-   - **网络维护**: 必读 [网络维护](reference/network.md), 使用 `network show/update/recover`.
-   - **终结 `terminate`**: `uv run python <skill目录>/scripts/swt.py terminate --repo <主仓> --name <容器名>`. 任一登记仓未提交/未推回/无法检查都按脏处理. 强拆前说明会丢失哪些成果或哪些成果无法核实, 获我确认 agent 已停手且同意丢弃后才加 `--force`. 只清目标及其资源, 最后容器终结才收 daemon; 母体保留, 后续处置调用 `use-worktree` skill.
-   完成标准: 输出证实所选操作已完成且目标绑定不变; 失败则明确停在哪一步及安全恢复路径.
-3. **交付结果.** 交付运行中入口前必读 [接入与交付](reference/delivery.md); 已知任务开工或条件变化前必读 [任务条件](reference/task-conditions.md). 终结只报告目标已清理/残留, 母体保留路径及其他对是否受影响.
-   完成标准: 入口来自目标实值, 阻塞/降级与未检查范围已说明; 可登录不等于任务可执行, push 不等于验收.
+1. **定位目标.** 只查跨仓清单用 `list`, 核对 `LIST.warnings` 和每项 `collection-errors` 后结束. 操作具体仓先跑 `status --repo <主仓>`. 按分支和路径找 `STATE.mothers[]`, 用其 `containers[].name` 关联 `STATE.containers[]` 实测状态. 顶层兼容字段可能属于另一对. 涉及子模块先读 [子模块绑定](reference/submodules.md).
+   对已有绑定, 在 `<records-root>/runtime/<identity>.json` 只读检查是否存在 `network-change` 键, 即使值为空也算存在. 目标不明确先问我; 记录不可读, 有容器无记录或身份冲突时保留现场并报告.
+   完成标准: 唯一确定主仓, 母体, 对应容器和阶段, 或确认目标尚无绑定.
+2. **按请求选操作.** 只查状态就报告实测结果. 明确终结走终结分支, 不为拆除先启动容器. 其余从上往下匹配, 先排除未清事务再重试受阻操作.
+
+   | 条件 | 操作 |
+   |---|---|
+   | `network-change` 存在 | 先按 [网络维护](reference/network.md) 核实事务, 暂停 `birth/resume/network update` |
+   | `retired` | 只允许终结 |
+   | 查改网络 | 按 [网络维护](reference/network.md) 执行 |
+   | 已有待决项或 `PARTIAL` | 按原命令处理, 项目钩子失败先读 [项目接入](reference/project-access.md) |
+   | 无绑定, `idle`, 创建中断或 `agent-template-failed` | 读 [创建流程](reference/birth.md). 补完重跑同一 `birth`, 不换模板或容器 |
+   | `resume-*`, 已建容器停止, Git 桥或规则异常 | `resume --repo <主仓> --name <容器名>`. `config.swt-form=false` 先读 [操作排查](reference/ops.md). 核实模板配置, 网关, Herdr 和显示结果, 显示失败可降级到终端 |
+   | 健康运行 | 直接复用. `status` 不执行项目钩子; 要核验恢复结果时用 `resume` |
+
+   **终结**: `terminate --repo <主仓> --name <容器名>`. 任一登记仓未提交, 未推回或无法检查都按脏处理. 说明将丢失或无法核实的成果, 我确认 agent 已停手且同意丢弃后才加 `--force`. 只清目标资源, 最后一个容器终结才收回该对 daemon. 母体保留, 另行处置调用 `use-worktree` skill.
+   完成标准: 命令结果证实目标操作成功. `stage=born` 可能早于交付检查, 不能抵消待决事项或失败. 钩子失败先核对残留, 修复后重试原操作.
+3. **交付.** 提供运行中入口前读 [接入与交付](reference/delivery.md). 已有容器接新任务或条件变化时读 [任务条件](reference/task-conditions.md). 终结只报告目标清理结果, 残留, 保留的母体路径及其他绑定是否受影响.
+   完成标准: 入口与目标实值一致, 阻塞, 降级和未检查范围分别说明. 可登录不等于能执行任务.
 
 ## 按需参考
 
-- 接入, 委派或排查 Web/显示时读 [存续期使用](reference/living.md); headed 退出 `86` 或收到拉窗信时读 [窗口直飞](reference/pull-window.md).
-- 排查底层机制或另行授权手工救场时读 [操作排查](reference/ops.md); 不理解报错时读 [错误译解](reference/errors.md).
-- 修改提示词/配置, 配置或排查项目私有环境和生命周期钩子, 同步部署前读 [维护与分发](reference/maintenance.md). 钩子失败时不凭 `stage=born` 宣告就绪, 保留现场并重试原操作.
+- 委派或操作 Web/显示: [存续期使用](reference/living.md).
+- 解释报错: [错误译解](reference/errors.md). 底层诊断或另获授权的手工修复: [操作排查](reference/ops.md).
+- 配置或排查环境注入与钩子: [项目接入](reference/project-access.md). 修改提示词或同步部署: [维护与分发](reference/maintenance.md).
