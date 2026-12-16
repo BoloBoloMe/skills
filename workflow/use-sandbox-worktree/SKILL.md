@@ -48,4 +48,4 @@ disable-model-invocation: true
 
 - 接入, 委派或排查 Web/显示时读 [存续期使用](reference/living.md); headed 退出 `86` 或收到拉窗信时读 [窗口直飞](reference/pull-window.md).
 - 排查底层机制或另行授权手工救场时读 [操作排查](reference/ops.md); 不理解报错时读 [错误译解](reference/errors.md).
-- 修改提示词/配置或同步部署前读 [维护与分发](reference/maintenance.md).
+- 修改提示词/配置, 配置或排查项目私有环境和生命周期钩子, 同步部署前读 [维护与分发](reference/maintenance.md). 钩子失败时不凭 `stage=born` 宣告就绪, 保留现场并重试原操作.

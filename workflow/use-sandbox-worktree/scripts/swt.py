@@ -3002,58 +3002,104 @@ def bake_host_info_env(
         env[HOST_INFO_ENV_LAN_IP] = lan_ip
 
 
-def payment_config(repo: Path, records_root: Path) -> Path | None:
-    # 只按本机登记的主仓绝对路径匹配, 不向同名克隆或测试 records-root 发送凭据.
-    home = Path.home()
-    if (repo.resolve() == home / "Workspace/ChangZhi/cz-payment-platform/cz-payment-platform-master"
-            and records_root.resolve() == home / ".agents/sandbox-worktree"):
-        return home / ".config/cz-payment-platform"
-    return None
+def _private_path(path: Path, mode: int, *, directory: bool = False) -> None:
+    info = path.lstat()
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    if (not kind(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != mode
+            or (not directory and info.st_nlink != 1)):
+        raise PreconditionError(f"项目配置须为当前用户所有的普通文件/目录, 禁止链接, 权限 {mode:o}: {path}")
 
 
-def payment_env(config: Path) -> dict[str, str]:
-    path = config / "sandbox.env"
-    expected = {"IT_MYSQL_HOST", "IT_MYSQL_PORT", "IT_MYSQL_USER", "IT_MYSQL_PASSWORD",
-                "IT_REDIS_HOST", "IT_REDIS_PORT", "IT_REDIS_PASSWORD"}
+def _configured(path: Path) -> bool:
+    # 只有不存在才跳过. 无权读取和坏链接不能被当成项目未启用.
     try:
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise ValueError
-        lines = path.read_text(encoding="utf-8").splitlines()
-        values = dict(line.split("=", 1) for line in lines)
-        if len(lines) != len(expected) or values.keys() != expected or not all(values.values()):
-            raise ValueError
-    except (OSError, ValueError):
-        raise PreconditionError("支付测试 sandbox.env 缺失, 权限或七项连接配置不正确") from None
-    return values
+        path.lstat()
+        return True
+    except FileNotFoundError:
+        return False
 
 
-def payment_tunnel(repo: Path, records_root: Path, runtime_file: Path, *, stop: bool = False) -> None:
-    config = payment_config(repo, records_root)
-    if not config:
-        return
-    identity = runtime_file.stem
-    if not re.fullmatch(r"cz-payment-platform-master-[0-9a-f]{8}", identity):
-        raise PreconditionError("支付测试转发身份不匹配")
-    unit = f"czit-tunnel@{identity}.service"
-    probe = ["/bin/bash", str(config / "tunnel"), identity]
+def _project_config(repo: Path, records_root: Path) -> Path | None:
+    # 不能让调用者用 --records-root 指向检出目录, 从而执行仓库提供的宿主脚本.
+    if records_root != Path.home() / ".agents/sandbox-worktree":
+        return None
+    config = records_root / resolve_project_slug(repo)
+    if not any(_configured(config / part) for part in ("repo.path", "sandbox.env", "hooks")):
+        return None
+    if records_root.resolve() != records_root or config.parent != records_root:
+        raise PreconditionError("项目配置目录不能经链接或越出宿主记录根")
+    _private_path(records_root, 0o700, directory=True)
+    _private_path(config, 0o700, directory=True)
+    binding = config / "repo.path"
+    _private_path(binding, 0o600)
+    if binding.read_text(encoding="utf-8").splitlines() != [str(repo.resolve())]:
+        raise PreconditionError("项目配置 repo.path 与主仓绝对路径不符, 拒绝注入和执行")
+    return config
+
+
+def load_project_env(repo: Path, records_root: Path, inherited: dict[str, str]) -> dict[str, str]:
+    """只读一次. 过滤后的同一份数据经 stdin 分别写入 Podman 和 SSH."""
     try:
-        if stop:
-            if run(["systemctl", "--user", "disable", "--now", unit], timeout=20).returncode == 0:
-                return
-        else:
-            payment_env(config)
-            if run([*probe, "preflight"], timeout=10).returncode:
-                raise SwtError(3, "PARTIAL", "支付测试绑定或 Podman 环境不符, 保留容器, 不自动重建")
-            if run(["systemctl", "--user", "enable", "--now", unit], timeout=20).returncode == 0:
-                for _ in range(5):
-                    if (run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=5).returncode == 0
-                            and run([*probe, "check"], timeout=20).returncode == 0):
-                        return
-                    time.sleep(2)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    raise SwtError(3, "PARTIAL", f"支付测试转发或认证失败, 保留现场, 检查 {unit} 后重试原操作")
+        config = _project_config(repo, records_root)
+        if not config or not _configured(config / "sandbox.env"):
+            return {}
+        path = config / "sandbox.env"
+        _private_path(path, 0o600)
+        values = {}
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            key, sep, value = line.partition("=")
+            if not sep or key in values or key in inherited or value != value.strip():
+                raise PreconditionError(f"sandbox.env 第 {n} 行格式错误, 重名或与 env.conf 冲突")
+            values[key] = value
+        values, removed = template_call(filtered_env, values)
+        if removed:
+            print("[SWT] sandbox.env 已过滤: " + ", ".join(removed), file=sys.stderr)
+        if any(k.startswith("SWT_") or k in {"HOST_DISPLAY", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY"} for k in values):
+            raise PreconditionError("sandbox.env 不能覆盖 swt 保留变量")
+        return values
+    except (OSError, UnicodeError):
+        raise PreconditionError("宿主项目配置不可读取, 检查 repo.path 和 sandbox.env") from None
+
+
+def run_project_hook(phase: str, repo: Path, runtime_file: Path, name: str, *, timeout: float = 60) -> None:
+    """只在交付/拆除边界调用. 不继承当前工作目录, 登录环境或输出脚本内容."""
+    if phase not in {"post-birth", "post-resume", "pre-terminate"}:
+        raise PreconditionError("未知项目钩子")
+    try:
+        config = _project_config(repo, runtime_file.parent.parent)
+        if not config or not _configured(config / "hooks"):
+            return
+        hooks = config / "hooks"
+        _private_path(hooks, 0o700, directory=True)
+        script = hooks / phase
+        if not _configured(script):
+            return
+        _private_path(script, 0o700)
+        runtime = load_runtime(runtime_file) or {}
+        branch, mother = runtime_mother(runtime)
+        ids = [r.get("podman-id") for r in runtime.get("containers", [])
+               if isinstance(r, dict) and r.get("name") == name]
+        if (runtime.get("repo") != str(repo.resolve()) or not branch or not mother or len(ids) != 1
+                or not isinstance(ids[0], str) or not re.fullmatch(r"[a-f0-9]{64}", ids[0])):
+            raise PreconditionError("项目钩子的主仓, 母体或容器绑定不完整")
+        env = {k: os.environ[k] for k in ("HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
+        env.update(PATH="/usr/local/bin:/usr/bin:/bin", SWT_REPO=str(repo.resolve()), SWT_MOTHER=str(mother),
+                   SWT_BRANCH=branch, SWT_CONTAINER=name, SWT_CONTAINER_ID=ids[0],
+                   SWT_IDENTITY=runtime_file.stem, SWT_RUNTIME_FILE=str(runtime_file))
+        with subprocess.Popen([str(script)], cwd=config, env=env, start_new_session=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+            try:
+                code = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                raise PreconditionError("执行超时") from None
+        if code:
+            raise PreconditionError(f"退出码 {code}")
+    except (PreconditionError, OSError, UnicodeError) as exc:
+        reason = str(exc) if isinstance(exc, PreconditionError) else "检查配置文件及可执行权限"
+        raise SwtError(3, "PARTIAL", f"项目钩子 {phase} 失败: {reason}. 保留现场, 修复后重试原操作") from None
 
 
 def write_ssh_environment(name: str, env: dict[str, str]) -> subprocess.CompletedProcess:
@@ -3151,7 +3197,11 @@ def container_exists(name: str) -> bool:
     return run(["podman", "inspect", name]).returncode == 0
 
 
-def create_and_start_container(args: argparse.Namespace, repo: Path, image: dict[str, Any], branch: str, runtime: dict[str, Any], runtime_file: Path, env: dict[str, str], records_root: Path, identity: str, headed_script: Path | None = None) -> dict[str, Any]:
+def create_and_start_container(
+    args: argparse.Namespace, repo: Path, image: dict[str, Any], branch: str,
+    runtime: dict[str, Any], runtime_file: Path, env: dict[str, str], records_root: Path,
+    identity: str, headed_script: Path | None = None, project_env: dict[str, str] | None = None,
+) -> dict[str, Any]:
     name = args.name or container_default_name(branch)
     existing = run(["podman", "inspect", name])
     # 固定镜像 ID: 创建与既有容器核对都用它, 不按 tag 判定, 也不允许退回可变 tag.
@@ -3217,8 +3267,8 @@ def create_and_start_container(args: argparse.Namespace, repo: Path, image: dict
     # 主机名 (D047): birth 经 DECIDE 确认后必带; 不设则 podman 拿容器 ID 充数
     command.extend(["--hostname", args.hostname])
     # 环境变量继承 (创建时烘入镜像 env, ssh 面由 inject_ssh_key 写 ~/.ssh/environment)
-    if config := payment_config(repo, records_root):
-        command.extend(["--env-file", str(config / "sandbox.env")])
+    if project_env:
+        command.extend(["--env-file", "/dev/stdin"])
     for env_name, env_value in env.items():
         command.extend(["-e", f"{env_name}={env_value}"])
     # noVNC 发布到宿主 0.0.0.0, 局域网直连; chromium 必需 --shm-size=1g.
@@ -3277,9 +3327,13 @@ def create_and_start_container(args: argparse.Namespace, repo: Path, image: dict
     for web_port in WEB_CONTAINER_PORTS:
         command.extend(["-p", str(web_port)])
     command.append(image_ref)
-    created = run(command)
+    if project_env:
+        created = run(command, input="".join(f"{k}={v}\n" for k, v in project_env.items()))
+    else:
+        created = run(command)
     if created.returncode != 0:
-        raise SwtError(3, "PARTIAL", f"容器 create 失败: {created.stderr.strip()}")
+        detail_error = "检查 sandbox.env 和容器配置" if project_env else created.stderr.strip()
+        raise SwtError(3, "PARTIAL", f"容器 create 失败: {detail_error}")
     detail = inspect_container(name)
     record = {
         "name": name, "branch": branch, "podman-id": detail.get("Id"), "state": "created",
@@ -3557,7 +3611,7 @@ def birth_display_gate_reentry(
         display["status"] = "degraded"
         record["display"] = "degraded"
         upsert_container_record(runtime, record, runtime_file)
-        payment_tunnel(repo, records_root, runtime_file)
+        run_project_hook("post-birth", repo, runtime_file, name)
         print_delivery_lines(
             "birth: 完成 (显示栈降级, 终端工作不受影响)",
             record.get("ssh-port"), record.get("vnc-port"), "degraded",
@@ -3579,7 +3633,7 @@ def birth_display_gate_reentry(
         display["status"] = "ok"
         record["display"] = "ok"
         upsert_container_record(runtime, record, runtime_file)
-        payment_tunnel(repo, records_root, runtime_file)
+        run_project_hook("post-birth", repo, runtime_file, name)
         print_delivery_lines(
             "birth: 完成 (显示栈重验通过)",
             record.get("ssh-port"), record.get("vnc-port"), "ok",
@@ -3787,7 +3841,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
                 return reentry
             record = next(r for r in runtime_existing["containers"] if r.get("name") == args.name)
             ensure_herdr_machine(records_root, runtime_file.stem, runtime_existing, runtime_file, record)
-            payment_tunnel(repo, records_root, runtime_file)
+            run_project_hook("post-birth", repo, runtime_file, record["name"])
             print_delivery_lines("birth: 已就绪 (固定模板未重装)", record.get("ssh-port"), record.get("vnc-port"),
                                  record.get("display"), Path(record["ssh_private_key"]) if record.get("ssh_private_key") else None,
                                  read_confirmed_lan_address(records_root), record.get("host-display"), record.get("web-port"),
@@ -3931,10 +3985,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
 
     # 全部 DECIDE 已答后做固定前置检查. 不迁移旧配置, 不启动已有业务对象.
     env_map, removed_env = template_call(filtered_env, load_inherited_env(records_root, resolve_project_slug(repo)))
-    config = payment_config(repo, records_root)
-    connection = payment_env(config) if config else {}
-    if connection.keys() & env_map.keys():
-        raise PreconditionError("支付测试连接只从 sandbox.env 注入, 请移除 env.conf 重复项")
+    project_env = load_project_env(repo, records_root, env_map)
     if removed_env:
         print("[SWT] 模板过滤模型/配置变量 (不显示值): " + ", ".join(removed_env), file=sys.stderr)
     # 旧 runtime 记录只有 digest 没有 pin 时, 只用固定 digest 在本地解析不可变 ID;
@@ -4082,7 +4133,10 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
             chromium_path = resolve_container_chromium_path(image_ref)
             if chromium_path is not None:
                 headed_script = stage_headed_browser_script(records_root, identity, chromium_path)
-        container = create_and_start_container(args, repo, image, branch, runtime, runtime_file, env_map, records_root, identity, headed_script=headed_script)
+        container = create_and_start_container(
+            args, repo, image, branch, runtime, runtime_file, env_map, records_root, identity,
+            headed_script=headed_script, project_env=project_env,
+        )
         if mailbox_record is not None:
             container["record"]["mailbox"] = mailbox_record
             upsert_container_record(runtime, container["record"], runtime_file)
@@ -4125,7 +4179,11 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         runtime["stage"] = "network"
         atomic_write_json(runtime_file, runtime)
         # create 已结束, 此时才合入 SSH 环境, 不经 -e 暴露口令.
-        env_map.update(connection)
+        if project_env:
+            actual = dict(item.split("=", 1) for item in container["detail"]["Config"]["Env"] if "=" in item)
+            if any(actual.get(k) != v for k, v in project_env.items()):
+                raise SwtError(3, "PARTIAL", "容器创建环境与 sandbox.env 不符, 不覆盖 SSH 环境, 不自动重建")
+            env_map.update(project_env)
         key = inject_ssh_key(container, records_root, identity, runtime, runtime_file, env_map)
         # 新模板容器不复制任何主机 OAuth, 只使用已绑定快照的客户端 Key.
         ensure_agent_prompt_parents(container["name"])
@@ -4187,7 +4245,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         raise
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SwtError(3, "PARTIAL", f"birth 在 {runtime.get('stage')} 阶段失败, 请按现有 runtime/容器状态恢复: {exc}") from exc
-    payment_tunnel(repo, records_root, runtime_file)
+    run_project_hook("post-birth", repo, runtime_file, container["name"])
     port = container["record"].get("ssh-port") or container.get("port")
     print_delivery_lines(
         "birth: 已完成",
@@ -4826,7 +4884,7 @@ def terminate(args: argparse.Namespace, repo: Path) -> int:
     if dirty and args.force:
         append_audit(records_root, identity, target, decision_id)
 
-    payment_tunnel(repo, records_root, runtime_file, stop=True)
+    run_project_hook("pre-terminate", repo, runtime_file, target_name)
     runtime_records = [
         item for item in runtime.get("containers", [])
         if isinstance(item, dict) and item.get("name") != target_name
@@ -5324,7 +5382,7 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
         display_status = ensure_display_after_resume(runtime, runtime_file, target)
         host_display_status = ensure_host_display(runtime, runtime_file, target)
         ensure_herdr_machine(records_root, identity, runtime, runtime_file, target)
-        payment_tunnel(repo, records_root, runtime_file)
+        run_project_hook("post-resume", repo, runtime_file, target["name"])
         print_delivery_lines(
             "resume: 已就绪, 什么都没有需要恢复",
             target.get("ssh-port"), target.get("vnc-port"), display_status,
@@ -5501,7 +5559,7 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
 
     observed = podman_container_state(repo, [data for _, data in load_repo_runtimes(records_root, repo)],
                                       only_name=template_meta["container"] if template_meta else None)
-    payment_tunnel(repo, records_root, runtime_file)
+    run_project_hook("post-resume", repo, runtime_file, record["name"])
     print_delivery_lines(
         "resume: 已完成 fail-closed 恢复",
         record.get("ssh-port"), record.get("vnc-port"), record.get("display"),

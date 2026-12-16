@@ -10,7 +10,31 @@
 
 birth 用 `podman create -e` 把 host 环境变量烘入容器, 改清单须重建容器. 全局清单是 `<records-root>/env.conf`, 项目清单是 `<records-root>/<项目slug>/env.conf`, 后者同名覆盖前者. 每行 `NAME` 表示读取 host 当前环境 (文件不存秘密值), `NAME=value` 只写非秘密常量; `#` 开头为注释. host 未设置的 NAME 会警告并跳过, 不阻断 birth. 新模板 birth 会在改资源前过滤点名的模型凭据/路由/配置路径变量, 只报告名字; 云/Git 等共用业务凭据由我决定, 不自动丢弃. 多行值不写入 SSH environment. 客户端 Key 只走 stdin/600 文件/固定启动入口, 不进 `create -e` 或 SSH environment; 详情见 [agent-templates.md](agent-templates.md).
 
-本机支付平台例外: 仅精确匹配指定主仓和默认记录根. 新 birth 从宿主私有 ~/.config/cz-payment-platform/sandbox.env 经 --env-file 注入七项受限连接, 另经 stdin 写 SSH 环境. 不在 env.conf 重复声明, 不使用 infra.env. birth/resume 交付前按母体记录启用 czit-tunnel@ 实例并核实 Podman/SSH 配置及双服务认证. 旧容器配置不匹配时保留现场, 不自动重建. terminate 在脏检查获准后只释放本对转发. 依赖宿主预装的用户服务和检查脚本, 详见 ~/docs/cz-payment-platform-infra.md.
+## 项目私有环境和生命周期钩子
+
+仅在宿主默认记录根启用. 不从主仓, 母体, 容器或自定义 --records-root 取脚本和 sandbox.env. 无配置的项目流程不变. 配置前先确认主仓和脚本用途: 钩子以宿主账号执行, 不要复制仓库提供的脚本直接启用. 只允许本人维护, 禁止软链接和硬链接.
+
+~~~text
+~/.agents/sandbox-worktree/             0700
+  <项目slug>/                           0700
+    repo.path                          0600, 单行主仓真实绝对路径, 防止同名串用
+    sandbox.env                        0600, 可选
+    hooks/                             0700, 可选
+      post-birth                       0700, 可选
+      post-resume                      0700, 可选
+      pre-terminate                    0700, 可选
+~~~
+
+- sandbox.env 每行一个 NAME=value, 不是 shell 脚本. 空行和 # 注释忽略, 值不展开或去引号, 不带首尾空白. 重复名称, 与 env.conf 冲突或占用 SWT_*, HOST_DISPLAY, XDG_RUNTIME_DIR, WAYLAND_DISPLAY 时拒绝. 沿用模板的模型变量过滤和共用变量审批. 只放可交给该容器的凭据, 容器内进程和宿主 Podman 管理者能看到环境. 创建时将过滤结果以 stdin 交给 podman create --env-file /dev/stdin, 同一份值另写 SSH 环境. 重启或 resume 不会更新已创建容器的环境, 如需核实实值, 在钩子中检查.
+- post-birth 和 post-resume 在即将成功交付前执行, 包括成功重入和无需恢复的分支. pre-terminate 在审批通过后, 删除网络规则和容器前执行. status 不触发钩子. 钩子须可重复执行, 不能代替审批, 不能擅自改网络权限. 非零退出或 60 秒超时返回 PARTIAL, 不继续交付或拆除. 已有资源及脚本自身副作用不自动回滚, 修复后重试原操作. 仅看到 stage=born 不代表钩子已通过.
+- 脚本需有解释器首行. 工作目录是上述项目配置目录. 仅提供基础宿主环境 (HOME, 固定 PATH, 存在时的 XDG_RUNTIME_DIR 和 DBUS_SESSION_BUS_ADDRESS) 及下列变量. stdin, stdout, stderr 均不接入终端, 不输出敏感值. 需诊断时使用退出码和宿主私有脱敏日志.
+
+| 变量 | 内容 |
+|---|---|
+| SWT_REPO | 主仓绝对路径 |
+| SWT_MOTHER / SWT_BRANCH | 母体绝对路径 / 分支 |
+| SWT_CONTAINER / SWT_CONTAINER_ID | 容器名 / 登记的完整 ID |
+| SWT_IDENTITY / SWT_RUNTIME_FILE | 本对身份 / 运行记录绝对路径, 只读且含凭据 |
 
 ## 分发边界
 
