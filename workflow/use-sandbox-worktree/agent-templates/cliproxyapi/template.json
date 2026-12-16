@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "cliproxyapi",
-  "version": "2026-12-05.1",
+  "version": "2026-12-16.1",
   "kind": "openai-gateway",
   "contract": 2,
   "base_url": "http://host.containers.internal:8317/v1",
@@ -22,7 +22,7 @@
       "thinking": "max"
     },
     "codex": {
-      "model": "gpt-luna"
+      "model": "gpt-sol"
     },
     "kimi": {
       "model": "deepseek-flash"

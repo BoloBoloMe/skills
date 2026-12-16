@@ -15,7 +15,7 @@ class PiModelsConfigTests(unittest.TestCase):
     def test_gateway_models_match_sandbox_template(self):
         # 跨文件一致性契约: models.json (host) 与沙箱模板 models.json 必须同步;
         # 模型值本身 (价格/窗口/api 形态) 以 models.json 为唯一真相.
-        alias_ids = {"gpt-sol", "gpt-luna", "glm", "glm-flash", "deepseek-flash"}
+        alias_ids = {"gpt-sol", "gpt-astra", "glm", "glm-flash", "deepseek-flash"}
         sandbox = json.loads((ROOT / "workflow/use-sandbox-worktree/agent-templates/cliproxyapi/models.json").read_text())
         host_models = {m["id"]: m for m in self.providers["cli"]["models"]}
         sandbox_models = {m["id"]: m for m in sandbox["models"]}
