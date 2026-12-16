@@ -3002,6 +3002,60 @@ def bake_host_info_env(
         env[HOST_INFO_ENV_LAN_IP] = lan_ip
 
 
+def payment_config(repo: Path, records_root: Path) -> Path | None:
+    # 只按本机登记的主仓绝对路径匹配, 不向同名克隆或测试 records-root 发送凭据.
+    home = Path.home()
+    if (repo.resolve() == home / "Workspace/ChangZhi/cz-payment-platform/cz-payment-platform-master"
+            and records_root.resolve() == home / ".agents/sandbox-worktree"):
+        return home / ".config/cz-payment-platform"
+    return None
+
+
+def payment_env(config: Path) -> dict[str, str]:
+    path = config / "sandbox.env"
+    expected = {"IT_MYSQL_HOST", "IT_MYSQL_PORT", "IT_MYSQL_USER", "IT_MYSQL_PASSWORD",
+                "IT_REDIS_HOST", "IT_REDIS_PORT", "IT_REDIS_PASSWORD"}
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError
+        lines = path.read_text(encoding="utf-8").splitlines()
+        values = dict(line.split("=", 1) for line in lines)
+        if len(lines) != len(expected) or values.keys() != expected or not all(values.values()):
+            raise ValueError
+    except (OSError, ValueError):
+        raise PreconditionError("支付测试 sandbox.env 缺失, 权限或七项连接配置不正确") from None
+    return values
+
+
+def payment_tunnel(repo: Path, records_root: Path, runtime_file: Path, *, stop: bool = False) -> None:
+    config = payment_config(repo, records_root)
+    if not config:
+        return
+    identity = runtime_file.stem
+    if not re.fullmatch(r"cz-payment-platform-master-[0-9a-f]{8}", identity):
+        raise PreconditionError("支付测试转发身份不匹配")
+    unit = f"czit-tunnel@{identity}.service"
+    probe = ["/bin/bash", str(config / "tunnel"), identity]
+    try:
+        if stop:
+            if run(["systemctl", "--user", "disable", "--now", unit], timeout=20).returncode == 0:
+                return
+        else:
+            payment_env(config)
+            if run([*probe, "preflight"], timeout=10).returncode:
+                raise SwtError(3, "PARTIAL", "支付测试绑定或 Podman 环境不符, 保留容器, 不自动重建")
+            if run(["systemctl", "--user", "enable", "--now", unit], timeout=20).returncode == 0:
+                for _ in range(5):
+                    if (run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=5).returncode == 0
+                            and run([*probe, "check"], timeout=20).returncode == 0):
+                        return
+                    time.sleep(2)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    raise SwtError(3, "PARTIAL", f"支付测试转发或认证失败, 保留现场, 检查 {unit} 后重试原操作")
+
+
 def write_ssh_environment(name: str, env: dict[str, str]) -> subprocess.CompletedProcess:
     """容器 ~/.ssh/environment 全量重写 (ssh 面 env 通道: sshd 不给登录会话传
     容器 env, PermitUserEnvironment + 此文件才是通道; 全量覆盖天然幂等,
@@ -3163,6 +3217,8 @@ def create_and_start_container(args: argparse.Namespace, repo: Path, image: dict
     # 主机名 (D047): birth 经 DECIDE 确认后必带; 不设则 podman 拿容器 ID 充数
     command.extend(["--hostname", args.hostname])
     # 环境变量继承 (创建时烘入镜像 env, ssh 面由 inject_ssh_key 写 ~/.ssh/environment)
+    if config := payment_config(repo, records_root):
+        command.extend(["--env-file", str(config / "sandbox.env")])
     for env_name, env_value in env.items():
         command.extend(["-e", f"{env_name}={env_value}"])
     # noVNC 发布到宿主 0.0.0.0, 局域网直连; chromium 必需 --shm-size=1g.
@@ -3501,6 +3557,7 @@ def birth_display_gate_reentry(
         display["status"] = "degraded"
         record["display"] = "degraded"
         upsert_container_record(runtime, record, runtime_file)
+        payment_tunnel(repo, records_root, runtime_file)
         print_delivery_lines(
             "birth: 完成 (显示栈降级, 终端工作不受影响)",
             record.get("ssh-port"), record.get("vnc-port"), "degraded",
@@ -3522,6 +3579,7 @@ def birth_display_gate_reentry(
         display["status"] = "ok"
         record["display"] = "ok"
         upsert_container_record(runtime, record, runtime_file)
+        payment_tunnel(repo, records_root, runtime_file)
         print_delivery_lines(
             "birth: 完成 (显示栈重验通过)",
             record.get("ssh-port"), record.get("vnc-port"), "ok",
@@ -3729,6 +3787,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
                 return reentry
             record = next(r for r in runtime_existing["containers"] if r.get("name") == args.name)
             ensure_herdr_machine(records_root, runtime_file.stem, runtime_existing, runtime_file, record)
+            payment_tunnel(repo, records_root, runtime_file)
             print_delivery_lines("birth: 已就绪 (固定模板未重装)", record.get("ssh-port"), record.get("vnc-port"),
                                  record.get("display"), Path(record["ssh_private_key"]) if record.get("ssh_private_key") else None,
                                  read_confirmed_lan_address(records_root), record.get("host-display"), record.get("web-port"),
@@ -3872,6 +3931,10 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
 
     # 全部 DECIDE 已答后做固定前置检查. 不迁移旧配置, 不启动已有业务对象.
     env_map, removed_env = template_call(filtered_env, load_inherited_env(records_root, resolve_project_slug(repo)))
+    config = payment_config(repo, records_root)
+    connection = payment_env(config) if config else {}
+    if connection.keys() & env_map.keys():
+        raise PreconditionError("支付测试连接只从 sandbox.env 注入, 请移除 env.conf 重复项")
     if removed_env:
         print("[SWT] 模板过滤模型/配置变量 (不显示值): " + ", ".join(removed_env), file=sys.stderr)
     # 旧 runtime 记录只有 digest 没有 pin 时, 只用固定 digest 在本地解析不可变 ID;
@@ -4061,6 +4124,8 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
             )
         runtime["stage"] = "network"
         atomic_write_json(runtime_file, runtime)
+        # create 已结束, 此时才合入 SSH 环境, 不经 -e 暴露口令.
+        env_map.update(connection)
         key = inject_ssh_key(container, records_root, identity, runtime, runtime_file, env_map)
         # 新模板容器不复制任何主机 OAuth, 只使用已绑定快照的客户端 Key.
         ensure_agent_prompt_parents(container["name"])
@@ -4122,6 +4187,7 @@ def birth(args: argparse.Namespace, repo: Path) -> int:
         raise
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SwtError(3, "PARTIAL", f"birth 在 {runtime.get('stage')} 阶段失败, 请按现有 runtime/容器状态恢复: {exc}") from exc
+    payment_tunnel(repo, records_root, runtime_file)
     port = container["record"].get("ssh-port") or container.get("port")
     print_delivery_lines(
         "birth: 已完成",
@@ -4760,6 +4826,7 @@ def terminate(args: argparse.Namespace, repo: Path) -> int:
     if dirty and args.force:
         append_audit(records_root, identity, target, decision_id)
 
+    payment_tunnel(repo, records_root, runtime_file, stop=True)
     runtime_records = [
         item for item in runtime.get("containers", [])
         if isinstance(item, dict) and item.get("name") != target_name
@@ -5257,6 +5324,7 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
         display_status = ensure_display_after_resume(runtime, runtime_file, target)
         host_display_status = ensure_host_display(runtime, runtime_file, target)
         ensure_herdr_machine(records_root, identity, runtime, runtime_file, target)
+        payment_tunnel(repo, records_root, runtime_file)
         print_delivery_lines(
             "resume: 已就绪, 什么都没有需要恢复",
             target.get("ssh-port"), target.get("vnc-port"), display_status,
@@ -5433,6 +5501,7 @@ def resume(args: argparse.Namespace, repo: Path) -> int:
 
     observed = podman_container_state(repo, [data for _, data in load_repo_runtimes(records_root, repo)],
                                       only_name=template_meta["container"] if template_meta else None)
+    payment_tunnel(repo, records_root, runtime_file)
     print_delivery_lines(
         "resume: 已完成 fail-closed 恢复",
         record.get("ssh-port"), record.get("vnc-port"), record.get("display"),

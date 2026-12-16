@@ -10,6 +10,8 @@
 
 birth 用 `podman create -e` 把 host 环境变量烘入容器, 改清单须重建容器. 全局清单是 `<records-root>/env.conf`, 项目清单是 `<records-root>/<项目slug>/env.conf`, 后者同名覆盖前者. 每行 `NAME` 表示读取 host 当前环境 (文件不存秘密值), `NAME=value` 只写非秘密常量; `#` 开头为注释. host 未设置的 NAME 会警告并跳过, 不阻断 birth. 新模板 birth 会在改资源前过滤点名的模型凭据/路由/配置路径变量, 只报告名字; 云/Git 等共用业务凭据由我决定, 不自动丢弃. 多行值不写入 SSH environment. 客户端 Key 只走 stdin/600 文件/固定启动入口, 不进 `create -e` 或 SSH environment; 详情见 [agent-templates.md](agent-templates.md).
 
+本机支付平台例外: 仅精确匹配指定主仓和默认记录根. 新 birth 从宿主私有 ~/.config/cz-payment-platform/sandbox.env 经 --env-file 注入七项受限连接, 另经 stdin 写 SSH 环境. 不在 env.conf 重复声明, 不使用 infra.env. birth/resume 交付前按母体记录启用 czit-tunnel@ 实例并核实 Podman/SSH 配置及双服务认证. 旧容器配置不匹配时保留现场, 不自动重建. terminate 在脏检查获准后只释放本对转发. 依赖宿主预装的用户服务和检查脚本, 详见 ~/docs/cz-payment-platform-infra.md.
+
 ## 分发边界
 
 - 修改和验收通过不自动授权同步部署, 须另行明确要求. 网络维护须成套分发同版 `swt.py`/`network_update.py`/`net-firewall.py` 及参考, 旧脚本不能安全处理新 network-change.
