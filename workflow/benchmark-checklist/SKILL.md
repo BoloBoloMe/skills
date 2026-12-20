@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 权限与一次性实验边界
 
-你可以亲自检查与运行, 但本清单不授予修改冻结源码, 新增正式用例或新环境权限, 缺权限即报缺口. 一切一次性实验遵循 [blast-radius 一次性实验边界](../blast-radius/SKILL.md#5-一次性实验的边界) 与 [证据级别](../blast-radius/SKILL.md#3-给每个事实标证据级别), 自启后台进程须停止并按 [SAFETY.md](../verification-contract/SAFETY.md) 留存数据.
+你可以亲自检查与运行, 但本清单不授予修改冻结源码, 新增正式用例或新环境权限, 缺权限即报缺口. 一切一次性实验遵循 [blast-radius 一次性实验边界](../blast-radius/SKILL.md#一次性实验边界) 与 [证据级别](../blast-radius/SKILL.md#证据级别), 自启后台进程须停止并按 [SAFETY.md](../verification-contract/SAFETY.md) 留存数据.
 
 ## 1. 测量前准备
 
