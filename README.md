@@ -37,6 +37,7 @@
 | [`to-execution`](workflow/to-execution/SKILL.md) | 用户 | 多切片执行拆分 | 跨模块大变更或长时任务时, 直接生成 EXECUTION.md 与极简垂直切片 issues 并跑覆盖/无环机检. |
 | [`verification-contract`](workflow/verification-contract/SKILL.md) | 用户 | 实施验证契约 | 按改动类型说明如何验证, 分级回归策略, 什么结果算通过, 以及要留下哪些可复查证据. |
 | [`drive-execution`](workflow/drive-execution/SKILL.md) | 用户 | 多切片编排实施 | 总指挥调度多切片实施, 合并, 全量验证与代码评审返工, 不组织成品独立验证或正式验收. |
+| [`semantic-merge`](workflow/semantic-merge/SKILL.md) | 用户 | 分支语义合并 | git merge 专用: 先还原两侧契约, 经机械交叉, 双侧测试与双侧子代理净增量复审, 确保两侧语义合并后同时成立. |
 | [`code-review`](workflow/code-review/SKILL.md) | 用户 | 实施后评审 | 派独立审核者同场核查规格实现, 编码规范与测试代码红线, 按门槛加跑旧行为影响审核. |
 | [`cleanup`](workflow/cleanup/SKILL.md) | 用户 | 代码/测试/文档维护 | 按分支清理代码注释, 日志, 低价值测试或过程文档并蒸馏长期资产. |
 | [`blast-radius`](workflow/blast-radius/SKILL.md) | 用户 | 影响面风险核查 | 调查变更在 diff 之外的影响, 用真实代码证明关键安全事实并交接风险. |
