@@ -5,7 +5,7 @@ pi 中启用收信或准备本会话投信身份时读本文件; 公共规则见
 ## 收信与地址
 
 1. **核对守护**: 新建/恢复/重载 pi 自动启取信守护; 委派/请求/交付前调 `mailbox_listen(action="status")` 核对 (`running=true` 且 `mailboxSessionId == piSessionId`), 未跑则 `mailbox_listen(action="start")` 重试, 禁用 bash 长轮询替代.
-2. **交出独立地址**: 宿主与容器内每个 pi 会话均独立注册自身 `mailboxSessionId`, 对端 `send --to` 只用此 id (不从 Herdr 名/窗格/目录推算). 无他事时结束回复由来信唤醒; pi 忙时来信排队, 处理完由守护自动续取. 同一 pi id 开多窗口可能竞争取信, 仅不同 id 相互隔离.
+2. **交出独立地址**: 宿主与容器内每个 pi 会话均独立注册自身 `mailboxSessionId`, 对端 `send --to` 只用此 id (不从 Herdr 名/窗格/目录推算). 无他事时结束回复由来信唤醒; 队列多封时守护一次注入全部; pi 忙时来信排队, 处理完由守护自动续取下一批. 同一 pi id 开多窗口可能竞争取信, 仅不同 id 相互隔离.
 
 ## CLI 投信身份与容器注册
 

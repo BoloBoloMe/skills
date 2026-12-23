@@ -1799,17 +1799,36 @@ class _Handler(_JsonHandler):
                 deadline = time.monotonic() + self.server.hold_seconds
                 hb = self.server.heartbeat_seconds
                 next_beat = (time.monotonic() + hb) if hb > 0 else deadline
+                batch = bool(body.get("batch"))
                 while True:
+                    got_items = []
                     got = m.try_deliver(session)
                     if got is not None:
-                        letter, token = got
-                        if self._signed(200, session.id,
-                                        {"letter": letter.to_dict(),
-                                         "lease_token": token}, rkey):
+                        got_items.append(got)
+                        if batch:
+                            # 一次取走当前队列全部来信 (含同时到达的多封),
+                            # 客户端一次返回给 LLM 处理.
+                            while True:
+                                more = m.try_deliver(session)
+                                if more is None:
+                                    break
+                                got_items.append(more)
+                    if got_items:
+                        letter, token = got_items[0]
+                        payload = {"letter": letter.to_dict(),
+                                   "lease_token": token}
+                        if batch:
+                            payload["letters"] = [
+                                {"letter": item_letter.to_dict(),
+                                 "lease_token": item_token}
+                                for item_letter, item_token in got_items
+                            ]
+                        if self._signed(200, session.id, payload, rkey):
                             return
                         # 应答没写出去 (客户端在 hold 中走了): 立即收回租约
                         # 放回队首, 不等 30min 过期 (否则信卡住看不到待取数)
-                        m.release_lease(letter.id, token)
+                        for item_letter, item_token in reversed(got_items):
+                            m.release_lease(item_letter.id, item_token)
                         return
                     now = time.monotonic()
                     if now >= deadline:
@@ -2460,22 +2479,47 @@ def _require_credentials():
 def cmd_fetch(timeout=None, count=None, cli_state=None):
     """timeout (AC-016): 到时无信退出码 0 并报无信; 缺省无限等待.
     count: 取满 n 封即退 (末封 pending_ack 留 cli-state, 下次调用回执不丢).
+    缺省 (count 未设): 一次取走服务端当前队列全部来信一起呈现, 下次调用逐封回执.
     cli_state (D009): per-listener 状态文件路径, 修多 listener pending_ack 竞态."""
     url, sid, skey = _require_credentials()
     state = load_cli_state(cli_state)
     backoff = 0.5
     deadline = time.monotonic() + timeout if timeout is not None else None
-    # D003 回执自动化: 先自动回执上一条, LLM 无感
-    pending = state.pop("pending_ack", None)
-    if pending:
-        try:
-            ack_letter(url, sid, skey, pending["letter_id"],
-                       pending.get("lease_token", ""))
-            save_cli_state(state, cli_state)
-        except urllib.error.HTTPError:
-            save_cli_state(state, cli_state)  # 服务端明确拒绝 (已处理/租约失效): 清掉不再纠缠
-        except (OSError, http.client.HTTPException, json.JSONDecodeError):
-            pass  # 网络故障/应答畸形: 不落盘, 文件仍留 pending_ack, 下次调用重试回执
+    batch = count is None
+
+    # D003 回执自动化: 先自动回执上一批全部已处理信, LLM 无感.
+    # 兼容旧单值 pending_ack 与批量 pending_acks.
+    pending_raw = []
+    if isinstance(state.get("pending_acks"), list):
+        pending_raw.extend(state["pending_acks"])
+    if isinstance(state.get("pending_ack"), dict):
+        pending_raw.append(state["pending_ack"])
+    pending_list = []
+    seen_pending = set()
+    for item in pending_raw:
+        if not isinstance(item, dict):
+            continue
+        key = (item.get("letter_id", ""), item.get("lease_token", ""))
+        if key in seen_pending:
+            continue
+        seen_pending.add(key)
+        pending_list.append(item)
+    state.pop("pending_acks", None)
+    state.pop("pending_ack", None)
+    if pending_list:
+        remaining_pending = []
+        for item in pending_list:
+            try:
+                ack_letter(url, sid, skey, item.get("letter_id", ""),
+                           item.get("lease_token", ""))
+            except urllib.error.HTTPError:
+                continue  # 服务端明确拒绝 (已处理/租约失效): 清掉不再纠缠
+            except (OSError, http.client.HTTPException, json.JSONDecodeError):
+                remaining_pending.append(item)  # 网络故障: 留待下次重试
+        if remaining_pending:
+            state["pending_acks"] = remaining_pending
+            state["pending_ack"] = remaining_pending[-1]
+        save_cli_state(state, cli_state)
     # AC-015: 首次连接失败立即明报再退避 (不静默); 明报行只打一次不刷屏
     reported_down = False
     reported_errors = set()  # 服务端错误只报一次不刷屏
@@ -2497,6 +2541,15 @@ def cmd_fetch(timeout=None, count=None, cli_state=None):
                 json.JSONDecodeError):
             pass
 
+    def _record_pending(letter, lease_token):
+        """登记待回执信; 同时保留 pending_ack 单值镜像兼容旧读取方."""
+        pending = state.setdefault("pending_acks", [])
+        entry = {"letter_id": letter.get("id", ""),
+                 "lease_token": lease_token}
+        pending.append(entry)
+        state["pending_ack"] = entry
+        save_cli_state(state, cli_state)  # 先落盘再输出, 崩溃后下次仍能回执
+
     # 故障自愈 (AC-003): 网络断/服务未就绪一律退避重试, 不 print 不 exit
     while True:
         # AC-016: poll 超时按剩余时间收紧 — 服务端 hold 可长于 --timeout,
@@ -2507,11 +2560,13 @@ def cmd_fetch(timeout=None, count=None, cli_state=None):
                 return
             poll_timeout = min(30.0, max(0.05, deadline - time.monotonic()))
         sig_ts = str(time.time())
+        body = {"session": sid, "sig_ts": sig_ts,
+                "sig": sign(skey, sid, sig_ts)}
+        if batch:
+            body["batch"] = True
         failed = False
         try:
-            resp = http_post(url + "/mailbox/poll",
-                             {"session": sid, "sig_ts": sig_ts,
-                              "sig": sign(skey, sid, sig_ts)},
+            resp = http_post(url + "/mailbox/poll", body,
                              timeout=poll_timeout)
         except urllib.error.HTTPError as e:
             # 服务有应答 (409 并发冲突/403, serve 可能尚未就绪): 服务活着,
@@ -2554,48 +2609,70 @@ def cmd_fetch(timeout=None, count=None, cli_state=None):
         payload = resp.get("payload") or {}
         if not isinstance(payload, dict):
             continue
-        letter = payload.get("letter")
-        if letter is None:
+        if batch:
+            raw_items = payload.get("letters")
+            entries = []
+            if isinstance(raw_items, list):
+                for item in raw_items:
+                    if isinstance(item, dict) \
+                            and isinstance(item.get("letter"), dict):
+                        entries.append((item["letter"],
+                                        str(item.get("lease_token", ""))))
+            elif isinstance(payload.get("letter"), dict):
+                # 旧版服务端不认 batch 标记: 退回单封应答
+                entries.append((payload["letter"],
+                                str(payload.get("lease_token", ""))))
+        else:
+            letter = payload.get("letter")
+            entries = [(letter, str(payload.get("lease_token", "")))] \
+                if isinstance(letter, dict) else []
+        if not entries:
             if _timed_out():
                 return
             continue  # hold 超时空载荷, 重新长轮询
-        seen = state.setdefault("seen_ids", [])
-        if letter.get("id") in seen:
-            # D003/D009: 租约重投的已见信, 自动回执不呈现给 LLM, 继续等下一封
-            _quiet_ack(letter.get("id", ""), payload.get("lease_token", ""))
-            continue
-        seen.append(letter.get("id", ""))
-        del seen[:-100]  # 只记最近 100 条已见 id
-        if is_receipt_from(letter.get("from", "")):
-            # D014 呈现降噪: 回执信自动 ack 不呈现给 LLM, 紧凑单行,
-            # 不占 --count 预算, 不走处理指引
-            kind, origin_id = parse_receipt_body(letter)
-            _quiet_ack(letter.get("id", ""), payload.get("lease_token", ""))
-            print(f"回执: 信件 {origin_id} {RECEIPT_WORDS.get(kind, kind)}",
-                  flush=True)
-            continue
-        container = pull_window_container(letter)
-        if container is not None:
-            # D014 拉窗门禁: skipped 信立即回执, 不呈现给 LLM, 继续 poll
-            outcome = gate_pull_window(container, state)
-            if outcome is not None:
-                _quiet_ack(letter.get("id", ""), payload.get("lease_token", ""),
-                           outcome=outcome)
-                if outcome == "skipped:waypipe-missing" \
-                        and waypipe_missing_hint_due():
-                    print(WAYPIPE_MISSING_HINT, flush=True)
+        presented_any = False
+        for letter, lease_token in entries:
+            seen = state.setdefault("seen_ids", [])
+            if letter.get("id") in seen:
+                # D003/D009: 租约重投的已见信, 自动回执不呈现给 LLM, 继续等
+                _quiet_ack(letter.get("id", ""), lease_token)
                 continue
-            save_cli_state(state, cli_state)  # 过门即落限频时刻 (D014)
-        state["pending_ack"] = {"letter_id": letter.get("id", ""),
-                                "lease_token": payload.get("lease_token", "")}
-        save_cli_state(state, cli_state)  # 先落盘再输出, 崩溃后下次调用仍能回执
-        print_letter(letter)
-        if count is not None:
-            fetched += 1
-            if fetched >= count:
-                return  # 取满即退 (末封 pending_ack 留 cli-state, 下次回执)
-            continue  # 未取满, 继续取下一封
-        return
+            seen.append(letter.get("id", ""))
+            del seen[:-100]  # 只记最近 100 条已见 id
+            if is_receipt_from(letter.get("from", "")):
+                # D014 呈现降噪: 回执信自动 ack 不呈现给 LLM, 紧凑单行,
+                # 不占 --count 预算, 不走处理指引
+                kind, origin_id = parse_receipt_body(letter)
+                _quiet_ack(letter.get("id", ""), lease_token)
+                print(f"回执: 信件 {origin_id} {RECEIPT_WORDS.get(kind, kind)}",
+                      flush=True)
+                continue
+            container = pull_window_container(letter)
+            if container is not None:
+                # D014 拉窗门禁: skipped 信立即回执, 不呈现给 LLM, 继续
+                outcome = gate_pull_window(container, state)
+                if outcome is not None:
+                    _quiet_ack(letter.get("id", ""), lease_token,
+                               outcome=outcome)
+                    if outcome == "skipped:waypipe-missing" \
+                            and waypipe_missing_hint_due():
+                        print(WAYPIPE_MISSING_HINT, flush=True)
+                    continue
+                save_cli_state(state, cli_state)  # 过门即落限频时刻 (D014)
+            _record_pending(letter, lease_token)
+            print_letter(letter)
+            presented_any = True
+            if not batch:
+                if count is not None:
+                    fetched += 1
+                    if fetched >= count:
+                        return  # 取满即退 (末封 pending_ack 留 cli-state)
+                    break  # 未取满, 回外层继续取下一封
+                return
+        if batch and presented_any:
+            return  # 本批已呈现, 回执留 cli-state 下次调用处理
+        if _timed_out():
+            return
 
 
 # ======================================================================
@@ -3223,7 +3300,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=None,
                         help="取信到时无信退出码 0 并报无信 (秒)")
     parser.add_argument("--count", type=int, default=None,
-                        help="取满 n 封即退 (缺省取一封即回)")
+                        help="取满 n 封即退 (缺省取走当前队列全部来信)")
     parser.add_argument("--cli-state", default=None,
                         help="取信状态文件路径 (per-listener, env MAILBOX_CLI_STATE 同义)")
     sub = parser.add_subparsers(dest="cmd")

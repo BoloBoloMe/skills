@@ -161,6 +161,38 @@ def test_fetch_count_exits_after_n(serves, tmp_path):
     assert resp["payload"]["letter"]["id"] == "L-c3"
 
 
+def test_fetch_returns_all_queued_letters_in_one_call(serves, tmp_path):
+    """缺省取信一次取走当前队列全部来信, 下次调用逐封自动回执."""
+    srv = serves()
+    creds = register_session(srv, "bdev")
+    key = creds["signing_key"]
+    for i in (1, 2, 3):
+        code, _ = post_letter(srv, "bdev", key,
+                              make_letter(letter_id=f"L-b{i}", to="bdev",
+                                          body=f"批量第{i}封"))
+        assert code == 200
+    env = cli_env(srv.port, "bdev", key, creds["response_key"],
+                  tmp_path / "cli")
+    r = subprocess.run([sys.executable, str(SCRIPT)], env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0
+    for i in (1, 2, 3):
+        assert f"批量第{i}封" in r.stdout, "一次调用应返回队列全部来信"
+    cli_state = json.loads((tmp_path / "cli" / "cli-state.json").read_text())
+    assert len(cli_state.get("pending_acks", [])) == 3
+    assert cli_state["pending_ack"]["letter_id"] == "L-b3"
+
+    # 下次调用先回执上一批全部信 (再等新信到时退出)
+    nxt = subprocess.run([sys.executable, str(SCRIPT), "--timeout", "1"],
+                         env=env, capture_output=True, text=True, timeout=30)
+    assert nxt.returncode == 0
+    for i in (1, 2, 3):
+        code, _ = ack_letter(srv, "bdev", key, f"L-b{i}", "bogus-token")
+        assert code == 200, f"上一批 L-b{i} 应已回执 (错 token 幂等 200)"
+    assert "pending_acks" not in json.loads(
+        (tmp_path / "cli" / "cli-state.json").read_text())
+
+
 def test_fetch_cli_state_override(serves, tmp_path):
     """ISSUE-07 TS-001 (TC-037 前置/D009/AC-001 底层): --cli-state 指定路径时
     pending_ack/seen_ids 落该文件, 不落缺省 cli-state.json;

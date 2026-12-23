@@ -8,7 +8,7 @@
 - **本机服务**: `uv run python <脚本> serve` 前台运行; 首次注册 `<hostname>-host` 机器端点 (非 pi 会话).
 - **设备端点**: 服务端 `register-session <id>` 注册后安全交付凭据, 设备用 `config set server/session/signing_key/response_key` 从 stdin 写入并用 `status` 核实.
 - **容器接线**: 调用 `use-sandbox-worktree` skill 管理 birth/terminate 接线 (`SWT_MAILBOX_URL`/`SWT_SESSION_*` 仅供容器内 pi 注册各自独立 id, terminate 级联注销).
-- **非 pi 手动收信**: `uv run python <脚本>` 缺省长轮询取一封, 下次调用自动 ack 上一封 (`--timeout`/`--count` 见帮助). pi 用守护分支, 不搬阻塞循环.
+- **非 pi 手动收信**: `uv run python <脚本>` 缺省长轮询, 一次取走服务端当前队列全部来信; 下次调用自动 ack 上一批 (`--timeout`/`--count` 见帮助). pi 用守护分支, 不搬阻塞循环.
 
 ## 排障顺序与回执边界
 

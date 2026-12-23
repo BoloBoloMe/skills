@@ -69,7 +69,7 @@ interface ListenMark {
 
 interface DaemonState {
 	running: boolean;
-	/** 已注入来信, 等 agent_settled 后再取下一封 (D007 时序). */
+	/** 已注入来信 (可能是一批), 等 agent_settled 后再取下一批 (D007 时序). */
 	waitingSettled: boolean;
 	child: ChildProcess | null;
 	lastError: string | null;
@@ -328,7 +328,7 @@ export default function (pi: ExtensionAPI) {
 					(daemon.sid ? `, pi session ${daemon.sid}` : "") +
 					(daemon.mailboxSid ? `, mailbox session ${daemon.mailboxSid}` : "") +
 					`), 已注入 ${daemon.injected} 封` +
-					(daemon.waitingSettled ? ", 等待 agent 空闲后取下一封" : ""),
+					(daemon.waitingSettled ? ", 等待 agent 空闲后取下一批" : ""),
 			);
 		} else {
 			lines.push("取信守护: 未运行 (调用 mailbox_listen start 或 /mail-listen start 开启)");
@@ -368,7 +368,7 @@ export default function (pi: ExtensionAPI) {
 
 	/** 取信时序 (D007/D014): 子进程阻塞到有信才退出; stdout 逐行分流 —
 	 * 回执单行 (回执: 开头) 流式即时汇入 widget 不等退出, 其余行 = 来信原文
-	 * 缓冲到进程退出后注入 (脚本取一封即退). */
+	 * 缓冲到进程退出后一并注入 (脚本一次取走队列全部来信即退). */
 	const RECEIPT_PREFIX = "回执: ";
 
 	function pollOnce(ctx: ExtensionContext): void {
@@ -427,7 +427,7 @@ export default function (pi: ExtensionAPI) {
 				updateWidget(ctx);
 				return;
 			}
-			const letter = letterLines.join("\n").trim();
+			const letter = letterLines.join("\n").trim(); // 多条来信合并一次注入
 			if (!letter) {
 				pollOnce(ctx); // 只有回执 (D014): 不注入, 继续取下一封
 				return;
