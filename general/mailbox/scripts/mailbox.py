@@ -37,7 +37,7 @@ env:
   MAILBOX_BEACON_INTERVAL (信标周期秒, 缺省 5) / MAILBOX_ADVERTISE_ADDR
   (信标宣告的信箱地址, 缺省自动探测本机 IP, 测试注入用) /
   MAILBOX_TZ (信头 发送时间 的呈现时区, IANA 名如 Asia/Shanghai 或偏移如
-  +08:00; 未设按系统本地时区, 事件日志仍为 UTC, 非法值回退并提示一次)
+  +08:00; 未设按东八区 +08:00, 事件日志仍为 UTC, 非法值回退东八区并提示一次)
 """
 from __future__ import annotations
 
@@ -2382,12 +2382,13 @@ def ack_letter(url, sid, skey, letter_id, lease_token, outcome="handled"):
 
 
 MAILBOX_TZ_OFFSET_RE = re.compile(r"^([+-])(\d{1,2}):?(\d{2})?$")
+DEFAULT_MAILBOX_TZ = datetime.timezone(datetime.timedelta(hours=8))  # 东八区
 _MAILBOX_TZ_STATE = {"raw": object(), "tz": None}  # 值未变时复用解析结果
 
 
 def _parse_mailbox_tz(raw):
     """解析 MAILBOX_TZ: 偏移写法 (如 +08:00, 便于无 tzdata 环境) 或 IANA 名;
-    非法返回 None (回退系统本地时区). 只用标准库, 不写死任何具体时区."""
+    非法返回 None (回退东八区). 只用标准库."""
     m = MAILBOX_TZ_OFFSET_RE.match(raw)
     if m:
         sign = -1 if m.group(1) == "-" else 1
@@ -2404,16 +2405,17 @@ def _parse_mailbox_tz(raw):
 
 
 def resolve_mailbox_tz():
-    """MAILBOX_TZ 覆盖信头 发送时间 的呈现时区; 未设/空取系统本地时区.
-    非法值不失败: 回退系统本地时区并向 stderr 提示一次 (同值只提示一次)."""
+    """MAILBOX_TZ 覆盖信头 发送时间 的呈现时区; 未设/空默认东八区 (+08:00).
+    非法值不失败: 回退东八区并向 stderr 提示一次 (同值只提示一次)."""
     raw = os.environ.get("MAILBOX_TZ", "")
     state = _MAILBOX_TZ_STATE
     if state["raw"] == raw:
         return state["tz"]
-    tz = _parse_mailbox_tz(raw)
-    if tz is None and raw:
-        print(f"MAILBOX_TZ 值无效, 信头时间回退系统本地时区: {raw}",
+    tz = _parse_mailbox_tz(raw) if raw else DEFAULT_MAILBOX_TZ
+    if tz is None:
+        print(f"MAILBOX_TZ 值无效, 信头时间回退东八区: {raw}",
               file=sys.stderr, flush=True)
+        tz = DEFAULT_MAILBOX_TZ
     state["raw"] = raw
     state["tz"] = tz
     return tz

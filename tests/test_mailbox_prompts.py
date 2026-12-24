@@ -72,12 +72,13 @@ def test_letter_guidance_preserves_context(mailbox_module, capsys, kind):
 
 @pytest.mark.parametrize(("timezone", "ts", "expected"), [
     ("CST-8", 1784442605.987654, "2026-07-19 14:30:05 +08:00"),
-    ("UTC0", 1784442605.987654, "2026-07-19 06:30:05 +00:00"),
-    ("NST3:30", 1784442605.987654, "2026-07-19 03:00:05 -03:30"),
-    ("UTC0", 0, "1970-01-01 00:00:00 +00:00"),
+    ("UTC0", 1784442605.987654, "2026-07-19 14:30:05 +08:00"),
+    ("NST3:30", 1784442605.987654, "2026-07-19 14:30:05 +08:00"),
+    ("UTC0", 0, "1970-01-01 08:00:00 +08:00"),
 ])
-def test_sent_time_uses_letter_timestamp_and_local_timezone(
+def test_sent_time_default_is_utc_plus_8(
         mailbox_module, capsys, monkeypatch, timezone, ts, expected):
+    monkeypatch.delenv("MAILBOX_TZ", raising=False)
     letter = {
         "id": "sent-time-1",
         "from": "original-sender",
@@ -111,15 +112,15 @@ def test_invalid_sent_time_does_not_hide_letter(mailbox_module, capsys, ts):
     assert mailbox_module.TYPE_GUIDANCE["notify"] in output
 
 
-def test_sent_time_unset_mailbox_tz_keeps_local_behavior(
+def test_sent_time_unset_mailbox_tz_defaults_to_utc_plus_8(
         mailbox_module, capsys, monkeypatch):
-    """未设 MAILBOX_TZ 时行为与改动前一致: 跟随系统本地时区 (TZ 注入)."""
+    """未设 MAILBOX_TZ 时默认东八区, 与系统本地时区无关 (TZ 注入)."""
     ts = 1784442605.987654
     letter = {"id": "tz-unset-1", "type": "notify", "ts": ts, "body": "正文"}
     monkeypatch.delenv("MAILBOX_TZ", raising=False)
     try:
         with monkeypatch.context() as local_env:
-            local_env.setenv("TZ", "CST-8")
+            local_env.setenv("TZ", "UTC0")
             time.tzset()
             mailbox_module.print_letter(letter)
     finally:
@@ -157,18 +158,12 @@ def test_sent_time_mailbox_tz_override_is_utc_plus_8(
 
 def test_sent_time_invalid_mailbox_tz_falls_back_without_failure(
         mailbox_module, capsys, monkeypatch):
-    """非法 MAILBOX_TZ 不让取信失败: 回退系统本地时区并 stderr 提示一次."""
+    """非法 MAILBOX_TZ 不让取信失败: 回退东八区并 stderr 提示一次."""
     ts = 1784442605.987654
     letter = {"id": "tz-invalid-1", "type": "notify", "ts": ts, "body": "正文"}
     monkeypatch.setenv("MAILBOX_TZ", "Mars/Olympus")
-    try:
-        with monkeypatch.context() as local_env:
-            local_env.setenv("TZ", "CST-8")
-            time.tzset()
-            mailbox_module.print_letter(letter)
-            mailbox_module.print_letter(letter)  # 同一非法值只提示一次
-    finally:
-        time.tzset()
+    mailbox_module.print_letter(letter)
+    mailbox_module.print_letter(letter)  # 同一非法值只提示一次
     captured = capsys.readouterr()
     assert captured.err.count("MAILBOX_TZ 值无效") == 1
     utc_hour = datetime.datetime.fromtimestamp(
