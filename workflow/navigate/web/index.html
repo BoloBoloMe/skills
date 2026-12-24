@@ -290,6 +290,8 @@ var MARGIN_X = 120;
 var MARGIN_Y = 120;
 var STAR_R = 14;
 var DEST_R = 24;
+// 自转方向全局统一: 贴图只朝同一侧卷动, 不因里程碑 seed 改变方向
+var SPIN_DIR = 1;
 
 var TYPE_META = {
   research:   { label: '调研', color: '#6fc8e8' },
@@ -325,6 +327,7 @@ var state = {
   ships: new Map(),
   planets: new Map(),
   selected: null,
+  focus: null,               // 聚焦动画: 选中星球居中并拉近
   fold: { notes: false, seas: false, off: false },
   skyDots: [],
   bgGrad: null,
@@ -588,10 +591,19 @@ function computeLayout(doc) {
     var arr = byLayer.get(l);
     var span = (arr.length - 1) * ROW_GAP;
     arr.forEach(function (id, i) {
+      var nx = MARGIN_X + l * COL_GAP;
+      var ny = centerY - span / 2 + i * ROW_GAP;
+      var dh = hashStr(id);
       nodes.set(id, {
         id: id,
-        x: MARGIN_X + l * COL_GAP,
-        y: centerY - span / 2 + i * ROW_GAP,
+        x: nx, y: ny,               // 当前画面位置 (物理偏移 + 轻微漂浮)
+        hx: nx, hy: ny,             // 原位: 连线牵引的回复目标
+        ox: 0, oy: 0,               // 点击冲量造成的偏移, 弹簧把它拉回 0
+        vx: 0, vy: 0,
+        dpx: (dh % 628) / 100,      // 逐颗不同的漂浮相位/速度, 避免整齐划一
+        dpy: (hashStr(id + '|y') % 628) / 100,
+        dsp: 0.46 + (dh % 19) * 0.022,
+        damp: 0.78 + (hashStr(id + '|a') % 48) / 100,
         layer: l,
         m: ms[id] || {},
         orbitR: starRadius() + 26   // 首帧 drawShips 会用到, 不能等 drawStar 去填
@@ -932,6 +944,7 @@ function selectStar(sel) {
   state.selected = sel;
   renderPanel();
   $('panel').classList.remove('hidden');
+  focusStar(sel);
 }
 
 function hidePanel() {
@@ -939,8 +952,11 @@ function hidePanel() {
 }
 
 function closePanel() {
+  var restored = clearFocus(true);
   state.selected = null;
   hidePanel();
+  // 立即重绘一帧, 让恢复后的画面与标签位置马上生效
+  if (restored && state.mode === 'ok' && state.layout) draw(state.clock, 0.001);
 }
 
 function kvRow(k, nodes) {
@@ -1086,6 +1102,97 @@ function renderDestPanel(body) {
 
 // ---------- 绘制 ----------
 
+// 选中聚焦: 记录点击前的视角, 平滑把选中星球移到画面中心并拉近.
+// 关闭详情面板时恢复到聚焦前的视角 (若用户中途自己缩放/平移过, 则不再回退).
+function focusStar(sel) {
+  var v = state.view;
+  if (!state.focus) state.focus = { prev: { zoom: v.zoom, panX: v.panX, panY: v.panY } };
+  state.focus.kind = sel.kind;
+  state.focus.id = sel.id;
+  var baseZoom = state.focus.prev.zoom;
+  var k = Math.max(0.05, v.k);
+  var desired = sel.kind === 'destination'
+    ? (96 / DEST_R) / k
+    : (58 / STAR_R) / k;
+  state.focus.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.max(baseZoom * 1.8, desired)));
+}
+
+function clearFocus(restore) {
+  var f = state.focus;
+  if (!f) return false;
+  state.focus = null;
+  if (restore && f.prev) {
+    state.view.zoom = f.prev.zoom;
+    state.view.panX = f.prev.panX;
+    state.view.panY = f.prev.panY;
+    return true;
+  }
+  return false;
+}
+
+function stepFocus(dt) {
+  var f = state.focus;
+  var lay = state.layout;
+  if (!f || !lay) return;
+  var tx, ty;
+  if (f.kind === 'destination') {
+    tx = lay.dest.x; ty = lay.dest.y;
+  } else {
+    var node = lay.nodes.get(f.id);
+    if (!node) { clearFocus(false); return; }
+    tx = node.x; ty = node.y;
+  }
+  var v = state.view;
+  var d = Math.min(0.05, Math.max(0.001, dt || 0));
+  var az = 1 - Math.exp(-d * 7.5);
+  var ap = 1 - Math.exp(-d * 10);
+  v.zoom += (f.zoom - v.zoom) * az;
+  if (Math.abs(f.zoom - v.zoom) < 0.001) v.zoom = f.zoom;
+  var cx = state.cw / 2, cy = state.ch / 2;
+  var px = cx - (tx * v.k + v.ox) * f.zoom;
+  var py = cy - (ty * v.k + v.oy) * f.zoom;
+  v.panX += (px - v.panX) * ap;
+  v.panY += (py - v.panY) * ap;
+  if (Math.abs(px - v.panX) < 0.05 && Math.abs(py - v.panY) < 0.05 &&
+      Math.abs(f.zoom - v.zoom) < 0.001) {
+    v.panX = px; v.panY = py; v.zoom = f.zoom;
+  }
+  v.userMoved = true;   // 数据轮询刷新时不要用 refit 打断聚焦
+}
+
+// 星球物理: 点击给一个冲量后在原位附近飘移, 连线像牵引绳把它拉回 hx/hy.
+// 轻阻尼欠阻尼弹簧: 偏移明显可见, 会缓慢晃回, 最终精确落回原位.
+var PHYS_K = 4.4;
+var PHYS_C = 2.0;
+
+function stepPhysics(t, dt) {
+  var lay = state.layout;
+  if (!lay) return;
+  var s = Math.max(0.15, effScale());   // 屏幕像素 / 世界单位
+  var ampBase = 11.5 / s;               // 屏幕上约 ±10~16px, 像氢气球被线牵着轻轻起伏
+  lay.nodes.forEach(function (node) {
+    if (node.hx === undefined) { node.hx = node.x; node.hy = node.y; node.ox = 0; node.oy = 0; node.vx = 0; node.vy = 0; }
+    var dx = node.ox || 0, dy = node.oy || 0;
+    var vx = node.vx || 0, vy = node.vy || 0;
+    vx += (-PHYS_K * dx - PHYS_C * vx) * dt;
+    vy += (-PHYS_K * dy - PHYS_C * vy) * dt;
+    dx += vx * dt;
+    dy += vy * dt;
+    if (Math.abs(dx) < 0.04 && Math.abs(dy) < 0.04 && Math.abs(vx) < 0.06 && Math.abs(vy) < 0.06) {
+      dx = 0; dy = 0; vx = 0; vy = 0;
+    }
+    node.ox = dx; node.oy = dy; node.vx = vx; node.vy = vy;
+    // 氢气球式漂浮: 竖向浮沉略大, 横向慢摆, 两颗不同频率的正弦叠加, 相位逐颗错开
+    var a = ampBase * (node.damp || 1);
+    var sp = node.dsp || 0.5;
+    var phX = node.dpx || 0, phY = node.dpy || 0;
+    var fx = Math.sin(t * sp * 0.83 + phX) * a * 0.78 + Math.sin(t * sp * 0.39 + phY) * a * 0.26;
+    var fy = Math.cos(t * sp * 0.74 + phY) * a * 0.92 + Math.sin(t * sp * 0.33 + phX) * a * 0.34;
+    node.x = node.hx + dx + fx;
+    node.y = node.hy + dy + fy;
+  });
+}
+
 function draw(t, dt) {
   // 底色: 一像素宽的渐变长条拉伸铺满
   if (state.bgGrad) ctx.drawImage(state.bgGrad, 0, 0, state.cw, state.ch);
@@ -1127,6 +1234,8 @@ function draw(t, dt) {
   ctx.globalAlpha = 1;
 
   drawFog(t);
+  stepPhysics(t, dt || 0);
+  stepFocus(dt || 0);
   drawEdges(t);
   syncPlanetTier();
   drawShips(false, dt, t);   // 轨道后半: 舰在恒星背后 (会被恒星遮挡)
@@ -1349,6 +1458,7 @@ function planetStyle(type, seed) {
   }
   return {
     seed: seed,
+    kind: type,
     pal: pal,
     bandK: 0.6 + r() * 0.95,        // 条带疏密
     blotchN: 10 + Math.floor(r() * 26),
@@ -1361,151 +1471,323 @@ function planetStyle(type, seed) {
   };
 }
 
-// ---- 地表地貌 (都能以任意强度叠加, 所以一颗星球可以同时有极冠和陨击坑) ----
+// ---- 程序化星表 ----
+// 所有噪声在 x 向按整数周期重复, 贴图左右无缝, 自转不会在接缝处跳变.
+// 基础层固定在 <=192px 上生成, 再放大到目标档位并补细粒, 免得高分辨率档位拖慢加载.
 
-function featCap(g, W, k, rnd, a) {
-  var cap = g.createLinearGradient(0, 0, 0, W);
-  cap.addColorStop(0, 'rgba(245, 252, 255, ' + (0.95 * a).toFixed(3) + ')');
-  cap.addColorStop(0.16, 'rgba(245, 252, 255, 0)');
-  cap.addColorStop(0.84, 'rgba(245, 252, 255, 0)');
-  cap.addColorStop(1, 'rgba(245, 252, 255, ' + (0.95 * a).toFixed(3) + ')');
-  g.fillStyle = cap;
-  g.fillRect(0, 0, W, W);
+function sstep(a, b, x) {
+  if (a === b) return x < a ? 0 : 1;
+  var t = (x - a) / (b - a);
+  t = t < 0 ? 0 : (t > 1 ? 1 : t);
+  return t * t * (3 - 2 * t);
 }
 
-function featCracks(g, W, k, rnd, a) {
-  var n = Math.round(10 + rnd() * 20);
-  for (var li = 0; li < n; li++) {
-    var lx = rnd() * W, ly = rnd() * W, ll = k * (6 + rnd() * 22);
-    g.strokeStyle = 'rgba(255, 150, 70, ' + ((0.35 + rnd() * 0.4) * a).toFixed(3) + ')';
-    g.lineWidth = k * (1 + rnd() * 1.6);
-    g.beginPath();
-    g.moveTo(lx, ly);
-    g.lineTo(lx + ll, ly + (rnd() - 0.5) * 6 * k);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(lx - W, ly);
-    g.lineTo(lx - W + ll, ly + (rnd() - 0.5) * 6 * k);
-    g.stroke();
+function latticeHash(ix, iy, seed) {
+  var h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+function pnoise(x, y, px, py, seed) {
+  var ix = Math.floor(x), iy = Math.floor(y);
+  var fx = x - ix, fy = y - iy;
+  var ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  var x0 = ((ix % px) + px) % px, x1 = x0 + 1; if (x1 >= px) x1 = 0;
+  var y0 = ((iy % py) + py) % py, y1 = y0 + 1; if (y1 >= py) y1 = 0;
+  var a = latticeHash(x0, y0, seed), b = latticeHash(x1, y0, seed);
+  var c = latticeHash(x0, y1, seed), d = latticeHash(x1, y1, seed);
+  var top = a + (b - a) * ux, bot = c + (d - c) * ux;
+  return top + (bot - top) * uy;
+}
+
+function fbm2(u, v, seed, fx, fy, oct, pers, lac) {
+  fx = Math.max(1, Math.round(fx));
+  fy = Math.max(1, Math.round(fy));
+  var amp = 1, sum = 0, norm = 0;
+  for (var i = 0; i < oct; i++) {
+    sum += amp * pnoise(u * fx, v * fy, fx, fy, seed + i * 131);
+    norm += amp;
+    amp *= pers || 0.55;
+    fx = Math.max(1, Math.round(fx * (lac || 2)));
+    fy = Math.max(1, Math.round(fy * (lac || 2)));
   }
+  return sum / norm;
 }
 
-function featCraters(g, W, k, rnd, a) {
-  var n = Math.round(6 + rnd() * 12);
-  for (var ci = 0; ci < n; ci++) {
-    var kx = rnd() * W, ky = 12 * k + rnd() * (W - 24 * k), kr = k * (3 + rnd() * 9);
-    for (var rep = 0; rep < 2; rep++) {
-      var kxx = kx + rep * W;
-      g.strokeStyle = 'rgba(0, 0, 0, ' + (0.3 * a).toFixed(3) + ')';
-      g.lineWidth = 1.4 * k;
-      g.beginPath(); g.arc(kxx, ky, kr, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = 'rgba(255, 255, 255, ' + (0.28 * a).toFixed(3) + ')';
-      g.lineWidth = 1.2 * k;
-      g.beginPath(); g.arc(kxx + kr * 0.2, ky - kr * 0.2, kr * 0.75, 0.4, 2.4); g.stroke();
-    }
-  }
+function hexRgb(hex) {
+  var n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function featStorms(g, W, k, rnd, a, color) {
-  var n = 2 + Math.floor(rnd() * 3);
-  for (var si = 0; si < n; si++) {
-    var sx = rnd() * W, sy = 20 * k + rnd() * (W - 40 * k);
-    var srx = k * (8 + rnd() * 14), sry = srx * (0.4 + rnd() * 0.25);
-    for (var rep = 0; rep < 2; rep++) {
-      g.strokeStyle = 'rgba(' + color + ', ' + (0.4 * a).toFixed(3) + ')';
-      g.lineWidth = 2 * k;
-      g.beginPath(); g.ellipse(sx + rep * W, sy, srx, sry, 0, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = 'rgba(' + color + ', ' + (0.18 * a).toFixed(3) + ')';
-      g.beginPath(); g.ellipse(sx + rep * W, sy, srx * 0.6, sry * 0.6, 0, 0, Math.PI * 2); g.stroke();
+function sortedPalette(hexes) {
+  var arr = hexes.map(function (h) { return hexRgb(h); });
+  arr.sort(function (a, b) {
+    return (a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722) -
+           (b[0] * 0.2126 + b[1] * 0.7152 + b[2] * 0.0722);
+  });
+  return arr;
+}
+
+function rampRgb(pal, t, out) {
+  var n = pal.length;
+  if (t < 0) t = 0; else if (t > 1) t = 1;
+  var f = t * (n - 1), i = Math.floor(f), a = f - i;
+  var c0 = pal[i], c1 = pal[Math.min(n - 1, i + 1)];
+  out[0] = c0[0] + (c1[0] - c0[0]) * a;
+  out[1] = c0[1] + (c1[1] - c0[1]) * a;
+  out[2] = c0[2] + (c1[2] - c0[2]) * a;
+}
+
+// 陨击坑: 暗坑底 + 亮环 + 外缘阴影, x 向重复绘制保无缝
+function stampCraters(g, W, seed, count, alpha) {
+  var rnd = mulberry32((seed ^ 0x5bd1e995) >>> 0);
+  for (var i = 0; i < count; i++) {
+    var cx = rnd() * W;
+    var cy = W * (0.07 + rnd() * 0.86);
+    var rad = W * (0.012 + rnd() * 0.05);
+    if (rnd() < 0.16) rad *= 1.55;
+    var a = alpha * (0.55 + rnd() * 0.45);
+    for (var rep = -1; rep <= 1; rep++) {
+      var x = cx + rep * W;
+      if (x + rad * 1.2 < 0 || x - rad * 1.2 > W) continue;
+      var grd = g.createRadialGradient(x - rad * 0.16, cy - rad * 0.16, rad * 0.04, x, cy, rad);
+      grd.addColorStop(0, 'rgba(0,0,0,' + (0.25 * a).toFixed(3) + ')');
+      grd.addColorStop(0.5, 'rgba(0,0,0,' + (0.15 * a).toFixed(3) + ')');
+      grd.addColorStop(0.78, 'rgba(255,255,255,' + (0.17 * a).toFixed(3) + ')');
+      grd.addColorStop(0.93, 'rgba(0,0,0,' + (0.2 * a).toFixed(3) + ')');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd;
+      g.beginPath();
+      g.arc(x, cy, rad, 0, TAU);
+      g.fill();
+      g.lineWidth = Math.max(0.8, rad * 0.09);
+      g.strokeStyle = 'rgba(255,255,255,' + (0.16 * a).toFixed(3) + ')';
+      g.beginPath(); g.arc(x, cy, rad * 0.82, -2.6, -0.6); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,' + (0.18 * a).toFixed(3) + ')';
+      g.beginPath(); g.arc(x, cy, rad * 0.82, 0.4, 2.2); g.stroke();
     }
   }
 }
 
 function renderPlanetTexture(style, gray, D, lightAng) {
   D = D || 96;
-  // 带高斯模糊的地纹在高分辨率下逐块模糊太贵 (384 档要一秒), 所以地纹只画在不超过 96 档的
-  // 基础层上, 再整体放大到目标尺寸; 高分辨率档多出来的表面细节由目标层上的两级颗粒提供
   var k = D / 96;
   var D0 = Math.min(D, 96);
-  var W0 = 2 * D0, k0 = D0 / 96;
+  var W0 = 2 * D0;
   var base = document.createElement('canvas');
   base.width = W0; base.height = W0;
-  var g = base.getContext('2d');
-  var rnd = mulberry32((style.seed ^ 0x85ebca6b) >>> 0);
-  var pal = gray ? PLANET_GRAY : style.pal;
-  var W = W0;
+  var bg = base.getContext('2d');
+  var seed = (style.seed ^ 0x85ebca6b) >>> 0;
+  var pal = sortedPalette(gray ? PLANET_GRAY : style.pal);
+  var kind = gray ? 'gray' : (style.kind || 'task');
+  var recipe = gray ? 'rock'
+    : (kind === 'demo' ? 'lava'
+    : (kind === 'deliberate' || kind === 'destination') ? 'gas'
+    : (kind === 'research' || kind === 'verification' || kind === 'spec') ? 'ocean'
+    : kind === 'poc' ? 'moss'
+    : (kind === 'acceptance' || kind === 'execution-plan') ? 'crystal'
+    : 'rock');
 
-  // 底色
-  g.fillStyle = pal[0];
-  g.fillRect(0, 0, W, W);
-
-  // 水平条带 (气态) / 大块色斑 (岩石), 相邻条带色不重复, x 向无缝
-  g.filter = 'blur(' + (3 * k0) + 'px)';
-  var y = 0;
-  var prev = -1;
-  while (y < W) {
-    var bh = k0 * style.bandK * (6 + rnd() * 18);
-    var ci = Math.floor(rnd() * pal.length);
-    if (ci === prev) ci = (ci + 1 + Math.floor(rnd() * (pal.length - 1))) % pal.length;
-    prev = ci;
-    g.fillStyle = pal[ci];
-    g.fillRect(0, y - 2 * k0, W, bh + 4 * k0);
-    y += bh;
-  }
-  var nB = style.blotchN;
-  for (var i = 0; i < nB; i++) {
-    var bx = rnd() * W, by = rnd() * W;
-    var brx = k0 * style.blotchK * (8 + rnd() * 26), bry = k0 * style.blotchK * (5 + rnd() * 14);
-    var bc = rnd() < 0.45 ? '0, 0, 0' : '255, 255, 255';
-    var ba = 0.05 + rnd() * 0.12;
-    g.fillStyle = 'rgba(' + bc + ', ' + ba.toFixed(3) + ')';
-    for (var rep = 0; rep < 2; rep++) {   // x 向无缝: 左右各画一次
-      g.beginPath();
-      g.ellipse(bx + rep * W, by, brx, bry, (rnd() - 0.5) * 0.6, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.ellipse(bx - rep * W, by, brx, bry, 0, 0, Math.PI * 2);
-      g.fill();
+  // 气态巨星的风暴系统: 位置, 扁椭圆尺寸与旋臂参数固定由种子派生
+  var storms = [];
+  if (recipe === 'gas') {
+    var sr = mulberry32((seed ^ 0x2545f491) >>> 0);
+    var sn = kind === 'destination' ? 3 : 2 + Math.floor(sr() * 2.4);
+    for (var si = 0; si < sn; si++) {
+      var bright = pal[pal.length - 1], mid = pal[Math.max(0, pal.length - 2)];
+      storms.push({
+        sx: sr(), sy: 0.2 + sr() * 0.58,
+        rx: 0.07 + sr() * 0.09, ry: 0.032 + sr() * 0.045,
+        arms: sr() < 0.5 ? 2 : 3,
+        ph: sr() * TAU,
+        strength: 0.55 + sr() * 0.4,
+        col: [Math.min(255, bright[0] * 1.06 + 12), Math.min(255, bright[1] * 1.06 + 10), Math.min(255, bright[2] * 1.04 + 8)],
+        dark: [mid[0] * 0.72, mid[1] * 0.72, mid[2] * 0.78]
+      });
     }
   }
-  g.filter = 'none';
 
-  // 地貌: 主地貌打底, 次要地貌随机叠加
-  if (!gray) {
-    g.filter = 'blur(' + (1.5 * k0) + 'px)';
-    var drawFeat = function (name, a) {
-      if (name === 'cap') featCap(g, W, k0, rnd, a);
-      else if (name === 'cracks') featCracks(g, W, k0, rnd, a);
-      else if (name === 'craters') featCraters(g, W, k0, rnd, a);
-      else featStorms(g, W, k0, rnd, a, style.storm);
-    };
-    drawFeat(style.base, 1);
-    for (var fi = 0; fi < style.extras.length; fi++) drawFeat(style.extras[fi], 0.45);
-    g.filter = 'none';
+  var img = bg.createImageData(W0, W0);
+  var data = img.data;
+  var out = [0, 0, 0];
+  var bandN = 3.4 + style.bandK * 3.0;
+  var hasCap = !gray && (style.base === 'cap' || style.extras.indexOf('cap') >= 0);
+
+  for (var py = 0; py < W0; py++) {
+    var v = (py + 0.5) / W0;
+    var lat = Math.abs(v - 0.5) * 2;
+    for (var px = 0; px < W0; px++) {
+      var u = (px + 0.5) / W0;
+      var R = 0, G = 0, B = 0;
+
+      if (recipe === 'gas') {
+        var w1 = fbm2(u, v, seed, 2, 2, 4, 0.55, 2) - 0.5;
+        var w2 = fbm2(u, v, seed + 17, 4, 9, 3, 0.55, 2) - 0.5;
+        var bv = v + w1 * 0.11 + w2 * 0.05;
+        var phase = bv * bandN * TAU;
+        var prof = Math.sin(phase) * 0.62 + Math.sin(phase * 0.43 + (seed % 97) * 0.02) * 0.25 +
+                   Math.sin(phase * 2.17 + 0.7) * 0.18;
+        var streak = fbm2(u, v, seed + 41, 4, 24, 3, 0.55, 2) - 0.5;
+        var pt = 0.5 + 0.39 * (prof / 1.05) + streak * 0.27;
+        rampRgb(pal, pt, out);
+        R = out[0]; G = out[1]; B = out[2];
+        // 高层云带提亮
+        var haze = fbm2(u, v, seed + 73, 3, 13, 3, 0.5, 2);
+        var hv = sstep(0.54, 0.78, haze) * 0.24;
+        R += (250 - R) * hv; G += (248 - G) * hv; B += (244 - B) * hv;
+        // 风暴: 旋涡亮带 + 暗色外环
+        for (var sti = 0; sti < storms.length; sti++) {
+          var st = storms[sti];
+          var sdx = u - st.sx;
+          sdx -= Math.round(sdx);
+          var sdy = v - st.sy;
+          var q = Math.sqrt((sdx / st.rx) * (sdx / st.rx) + (sdy / st.ry) * (sdy / st.ry));
+          if (q < 1.2) {
+            var ang = Math.atan2(sdy / st.ry, sdx / st.rx);
+            var swirl = 0.5 + 0.5 * Math.sin(ang * st.arms + q * 7.0 + st.ph);
+            var eye = 1 - sstep(0, 0.28, q);
+            var sm = (1 - sstep(0.35, 1.2, q)) * st.strength * (0.5 + 0.42 * swirl) * (1 - eye * 0.3);
+            var tR = st.dark[0] + (st.col[0] - st.dark[0]) * (0.35 + 0.65 * swirl);
+            var tG = st.dark[1] + (st.col[1] - st.dark[1]) * (0.35 + 0.65 * swirl);
+            var tB = st.dark[2] + (st.col[2] - st.dark[2]) * (0.35 + 0.65 * swirl);
+            R += (tR - R) * sm; G += (tG - G) * sm; B += (tB - B) * sm;
+            var collar = sstep(0.68, 0.94, q) * (1 - sstep(0.94, 1.2, q)) * 0.2;
+            R *= 1 - collar; G *= 1 - collar; B *= 1 - collar;
+          }
+        }
+        // 极区略暗偏冷
+        var polar = sstep(0.64, 1, lat) * 0.17;
+        R *= 1 - polar * 0.85; G *= 1 - polar * 0.65; B *= 1 - polar * 0.4;
+      } else if (recipe === 'lava') {
+        var lh1 = fbm2(u, v, seed, 3, 3, 4, 0.55, 2);
+        var lh2 = fbm2(u, v, seed + 19, 8, 8, 3, 0.55, 2);
+        rampRgb(pal, 0.1 + (lh1 * 0.7 + lh2 * 0.3) * 0.55, out);
+        R = out[0] * 0.76; G = out[1] * 0.72; B = out[2] * 0.7;
+        var n1 = Math.abs(fbm2(u, v, seed + 31, 4, 4, 4, 0.55, 2) * 2 - 1);
+        var n2 = Math.abs(fbm2(u, v, seed + 47, 8, 8, 3, 0.55, 2) * 2 - 1);
+        var cr = Math.min(n1, n2 * 1.15);
+        var halo = sstep(0.3, 0.04, cr);
+        var mask = sstep(0.14, 0.015, cr);
+        var core = sstep(0.06, 0, cr);
+        R += 105 * halo; G += 34 * halo; B += 10 * halo;
+        R += (255 - R) * mask * 0.8; G += (132 - G) * mask * 0.76; B += (48 - B) * mask * 0.66;
+        R += (255 - R) * core * 0.82; G += (226 - G) * core * 0.82; B += (150 - B) * core * 0.7;
+        var ash = fbm2(u, v, seed + 61, 12, 12, 2, 0.5, 2) - 0.5;
+        R += ash * 20; G += ash * 18; B += ash * 16;
+      } else if (recipe === 'ocean') {
+        var oh = fbm2(u, v, seed, 3, 3, 4, 0.55, 2) * 0.72 +
+                 fbm2(u, v, seed + 23, 7, 7, 3, 0.55, 2) * 0.28;
+        rampRgb(pal, 0.08 + sstep(0.42, 0.72, oh) * 0.84, out);
+        R = out[0]; G = out[1]; B = out[2];
+        var dn = fbm2(u, v, seed + 39, 5, 5, 3, 0.55, 2) - 0.5;
+        R *= 1 + dn * 0.12; G *= 1 + dn * 0.1; B *= 1 + dn * 0.1;
+        // 极冠 (冰盖边缘被噪声打散)
+        if (hasCap || recipe === 'ocean') {
+          var capEdge = 0.7 + (fbm2(u, v, seed + 51, 4, 4, 3, 0.5, 2) - 0.5) * 0.17;
+          var capM = sstep(capEdge, capEdge + 0.1, lat) * 0.88;
+          var cp = pal[pal.length - 1];
+          R += (Math.min(255, cp[0] * 0.55 + 135) - R) * capM;
+          G += (Math.min(255, cp[1] * 0.55 + 135) - G) * capM;
+          B += (Math.min(255, cp[2] * 0.55 + 140) - B) * capM;
+          // 冰面裂纹
+          var iceCrack = 1 - Math.abs(fbm2(u, v, seed + 67, 5, 5, 3, 0.55, 2) * 2 - 1);
+          var icm = sstep(0.87, 0.985, iceCrack) * (0.16 + capM * 0.45);
+          R += (230 - R) * icm; G += (242 - G) * icm; B += (252 - B) * icm;
+        }
+        // 气旋云带
+        var cwa = fbm2(u, v, seed + 81, 2, 6, 4, 0.55, 2);
+        var cwb = fbm2(u, v, seed + 93, 5, 14, 3, 0.55, 2);
+        var cm = sstep(0.55, 0.76, cwa * 0.72 + cwb * 0.28);
+        var cl = cm * (kind === 'spec' ? 0.52 : kind === 'research' ? 0.44 : 0.34);
+        R += (244 - R) * cl; G += (249 - G) * cl; B += (255 - B) * cl;
+      } else if (recipe === 'crystal') {
+        var ch1 = fbm2(u, v, seed, 3, 3, 4, 0.55, 2);
+        var ch2 = fbm2(u, v, seed + 19, 7, 7, 3, 0.55, 2);
+        var crisp = 1 - Math.abs(fbm2(u, v, seed + 37, 4, 4, 4, 0.55, 2) * 2 - 1);
+        rampRgb(pal, 0.12 + sstep(0.22, 0.78, ch1 * 0.55 + ch2 * 0.25 + crisp * 0.2) * 0.8, out);
+        R = out[0]; G = out[1]; B = out[2];
+        // 晶脉亮线与冷色裂隙
+        var vein = 1 - Math.abs(fbm2(u, v, seed + 31, 6, 6, 4, 0.55, 2) * 2 - 1);
+        var vm = sstep(0.83, 0.985, vein) * 0.52;
+        var hiC = pal[pal.length - 1];
+        R += (Math.min(255, hiC[0] * 0.65 + 90) - R) * vm;
+        G += (Math.min(255, hiC[1] * 0.65 + 90) - G) * vm;
+        B += (Math.min(255, hiC[2] * 0.65 + 95) - B) * vm;
+        var mott = fbm2(u, v, seed + 53, 12, 12, 2, 0.5, 2) - 0.5;
+        R += mott * 22; G += mott * 20; B += mott * 20;
+      } else {
+        // 岩石/苔原/灰色已关闭: 分形地形 + 山脊 + 细颗粒
+        var rh1 = fbm2(u, v, seed, 3, 3, 4, 0.55, 2);
+        var rh2 = fbm2(u, v, seed + 19, 7, 7, 3, 0.55, 2);
+        var ridge = 1 - Math.abs(fbm2(u, v, seed + 37, 4, 4, 4, 0.55, 2) * 2 - 1);
+        var elev = rh1 * 0.55 + rh2 * 0.25 + ridge * 0.2;
+        rampRgb(pal, 0.08 + sstep(0.24, 0.78, elev) * 0.86, out);
+        R = out[0]; G = out[1]; B = out[2];
+        var micro = fbm2(u, v, seed + 53, 12, 12, 2, 0.5, 2) - 0.5;
+        R += micro * 22; G += micro * 20; B += micro * 18;
+        // 深色裂隙
+        var fr = 1 - Math.abs(fbm2(u, v, seed + 88, 5, 5, 3, 0.55, 2) * 2 - 1);
+        var fm = sstep(0.9, 0.995, fr) * 0.22;
+        R *= 1 - fm; G *= 1 - fm; B *= 1 - fm;
+        if (recipe === 'moss') {
+          var mc = sstep(0.56, 0.78, fbm2(u, v, seed + 67, 3, 8, 3, 0.5, 2)) * 0.22;
+          R += (236 - R) * mc; G += (244 - G) * mc; B += (238 - B) * mc;
+        }
+        if (hasCap) {
+          var rCapEdge = 0.74 + (fbm2(u, v, seed + 71, 4, 4, 3, 0.5, 2) - 0.5) * 0.14;
+          var rCap = sstep(rCapEdge, rCapEdge + 0.1, lat) * 0.62;
+          R += (236 - R) * rCap; G += (243 - G) * rCap; B += (250 - B) * rCap;
+        }
+      }
+
+      var di = (py * W0 + px) * 4;
+      data[di] = R < 0 ? 0 : (R > 255 ? 255 : R);
+      data[di + 1] = G < 0 ? 0 : (G > 255 ? 255 : G);
+      data[di + 2] = B < 0 ? 0 : (B > 255 ? 255 : B);
+      data[di + 3] = 255;
+    }
+  }
+  bg.putImageData(img, 0, 0);
+
+  // 陨击坑叠加: 岩质世界按地貌特征数量多寡, 气态/海洋世界不叠
+  if (recipe === 'rock' || recipe === 'moss' || recipe === 'crystal' || recipe === 'lava') {
+    var cCount = recipe === 'rock' ? (style.base === 'craters' || gray ? 15 : 6)
+      : recipe === 'moss' ? 12
+      : recipe === 'crystal' ? (style.base === 'craters' ? 10 : 5)
+      : 4;
+    if (style.extras.indexOf('craters') >= 0) cCount += 4;
+    stampCraters(bg, W0, seed, cCount, gray ? 0.8 : 0.62);
   }
 
-  // 目标尺寸画布: 把基础层放大过来, 再叠两级颗粒 (细砂 + 中等斑驳)
+  // 目标尺寸画布: 放大基础层, 再补细砂与中等斑驳 (颗粒同样处理 x 向接缝)
   var W = 2 * D;
   var tex = document.createElement('canvas');
   tex.width = W; tex.height = W;
   var g = tex.getContext('2d');
-  g.drawImage(base, 0, 0, W, W);   // 放大的是软地纹, 默认双线性就够, 高级插值只慢不好看
-
-  // 细砂
-  for (var ni = 0; ni < style.noiseN * k * k; ni++) {
-    g.fillStyle = 'rgba(' + (rnd() < 0.5 ? '0, 0, 0' : '255, 255, 255') + ', ' + (0.02 + rnd() * 0.05).toFixed(3) + ')';
-    g.fillRect(rnd() * W, rnd() * W, k * (0.7 + rnd() * 0.7), k * (0.7 + rnd() * 0.7));
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(base, 0, 0, W, W);
+  var gr = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+  var nFine = Math.round(style.noiseN * k * k * 0.8);
+  for (var ni = 0; ni < nFine; ni++) {
+    var gs = k * (0.7 + gr() * 0.8);
+    var gx = gr() * W, gy = gr() * W;
+    g.fillStyle = 'rgba(' + (gr() < 0.5 ? '0,0,0' : '255,255,255') + ',' + (0.018 + gr() * 0.045).toFixed(3) + ')';
+    g.fillRect(gx, gy, gs, gs);
+    if (gx + gs > W) g.fillRect(gx - W, gy, gs, gs);
   }
-  // 中等斑驳: 只有放大到看得见的档位才画, 这就是"凑近看才有的地表颗粒"
   if (k > 1.2) {
-    for (var mi = 0; mi < 70 * k * k; mi++) {
-      var ms = k * (0.8 + rnd() * 2.6);
-      g.fillStyle = 'rgba(' + (rnd() < 0.5 ? '0, 0, 0' : '255, 255, 255') + ', ' + (0.015 + rnd() * 0.055).toFixed(3) + ')';
-      g.fillRect(rnd() * W, rnd() * W, ms, ms);
+    var nMott = Math.round(70 * k * k);
+    for (var mi = 0; mi < nMott; mi++) {
+      var ms = k * (0.8 + gr() * 2.6);
+      var mx = gr() * W, my = gr() * W;
+      g.fillStyle = 'rgba(' + (gr() < 0.5 ? '0,0,0' : '255,255,255') + ',' + (0.015 + gr() * 0.05).toFixed(3) + ')';
+      g.fillRect(mx, my, ms, ms);
+      if (mx + ms > W) g.fillRect(mx - W, my, ms, ms);
     }
   }
 
-  // 光影层 (静态): 光源是终点恒星, 所以亮面朝终点, 暗面背向终点
+  // 光影层 (静态): 光源是终点恒星, 亮面朝终点, 暗面背向终点
   var shade = document.createElement('canvas');
   shade.width = D * 2; shade.height = D * 2;
   var sg = shade.getContext('2d');
@@ -1513,29 +1795,38 @@ function renderPlanetTexture(style, gray, D, lightAng) {
   sg.translate(D, D);
   sg.rotate(lightAng || 0);   // 转到 "光从局部 +x 射来" 的坐标系
   sg.translate(-D, -D);
-  // 明暗界线: 受光侧亮, 背光侧暗
+  // 明暗界线: 受光侧微亮, 晨昏线柔和过渡到夜侧, 夜侧保留一点环境反光
   var term = sg.createLinearGradient(D * 2, 0, 0, 0);
-  term.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
-  term.addColorStop(0.4, 'rgba(255, 255, 255, 0)');
-  term.addColorStop(0.62, 'rgba(2, 3, 10, 0.45)');
-  term.addColorStop(0.8, 'rgba(2, 3, 10, 0.82)');
-  term.addColorStop(1, 'rgba(1, 2, 8, 0.94)');
+  term.addColorStop(0, 'rgba(255,248,236,0.12)');
+  term.addColorStop(0.28, 'rgba(255,248,236,0.05)');
+  term.addColorStop(0.45, 'rgba(255,248,236,0)');
+  term.addColorStop(0.57, 'rgba(2,4,12,0.1)');
+  term.addColorStop(0.72, 'rgba(2,4,12,0.55)');
+  term.addColorStop(0.88, 'rgba(1,2,8,0.85)');
+  term.addColorStop(1, 'rgba(1,2,8,0.93)');
   sg.fillStyle = term;
   sg.fillRect(0, 0, D * 2, D * 2);
+  var bounce = sg.createRadialGradient(D * 0.12, D * 0.5, 0, D * 0.12, D * 0.5, D * 0.78);
+  bounce.addColorStop(0, 'rgba(84,112,186,0.1)');
+  bounce.addColorStop(1, 'rgba(84,112,186,0)');
+  sg.fillStyle = bounce;
+  sg.fillRect(0, 0, D * 2, D * 2);
   // 高光: 受光侧偏上
-  var hi = sg.createRadialGradient(D * 1.3, D * 0.55, 2, D * 1.3, D * 0.55, D);
-  hi.addColorStop(0, 'rgba(255, 255, 255, ' + style.spec.toFixed(3) + ')');
-  hi.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  var hi = sg.createRadialGradient(D * 1.32, D * 0.62, 1, D * 1.32, D * 0.62, D * 0.78);
+  hi.addColorStop(0, 'rgba(255,255,255,' + style.spec.toFixed(3) + ')');
+  hi.addColorStop(0.3, 'rgba(255,255,255,' + (style.spec * 0.32).toFixed(3) + ')');
+  hi.addColorStop(1, 'rgba(255,255,255,0)');
   sg.fillStyle = hi;
   sg.fillRect(0, 0, D * 2, D * 2);
-  // 边缘暗化 (旋转无关)
-  var limb = sg.createRadialGradient(D, D, D * 0.5, D, D, D);
-  limb.addColorStop(0, 'rgba(0, 0, 8, 0)');
-  limb.addColorStop(0.82, 'rgba(0, 0, 8, 0.12)');
-  limb.addColorStop(1, 'rgba(0, 0, 8, 0.55)');
+  sg.restore();
+  // 边缘昏暗 (旋转无关)
+  var limb = sg.createRadialGradient(D, D, D * 0.48, D, D, D);
+  limb.addColorStop(0, 'rgba(0,0,8,0)');
+  limb.addColorStop(0.66, 'rgba(0,0,8,0)');
+  limb.addColorStop(0.86, 'rgba(0,0,8,0.2)');
+  limb.addColorStop(1, 'rgba(0,0,8,0.64)');
   sg.fillStyle = limb;
   sg.fillRect(0, 0, D * 2, D * 2);
-  sg.restore();
 
   // 裁圆: gradient 超出外半径后色标会向整张方形画布延伸, 不裁掉四角便会以不透明像素盖上黑块
   sg.globalCompositeOperation = 'destination-in';
@@ -1664,7 +1955,7 @@ function drawStar(node, t, dt) {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.clip();
-  var rot = (t * 7 * (1 + (seed % 5) * 0.18) + seed % 191) % R2;
+  var rot = (((t * 7 * (1 + (seed % 5) * 0.18) + seed % 191) * SPIN_DIR) % R2 + R2) % R2;
   ctx.drawImage(pl.tex, x - r - rot, y - r, R2, R2);
   ctx.drawImage(pl.tex, x - r - rot + R2, y - r, R2, R2);
   ctx.restore();
@@ -1897,7 +2188,7 @@ function drawDestination(t) {
   ctx.arc(x, y, pr, 0, Math.PI * 2);
   ctx.clip();
   var RW = pr * 2;
-  var rot = (t * 2.2) % RW;                  // 表面缓慢翻涌
+  var rot = (((t * 2.2) * SPIN_DIR) % RW + RW) % RW;   // 与所有行星同向自转
   ctx.drawImage(surf.tex, x - pr - rot, y - pr, RW, RW);
   ctx.drawImage(surf.tex, x - pr - rot + RW, y - pr, RW, RW);
   // 临边昏暗: 恒星边缘比中心暗
@@ -2032,6 +2323,41 @@ function hitTest(cx, cy) {
   return best;
 }
 
+// 左键轻推星球: 命中最近一颗行星时给冲量, 像热气球被戳一下飘开
+function kickNode(cx, cy) {
+  var lay = state.layout;
+  if (!lay) return false;
+  var best = null, bestD = Infinity;
+  var hitR = starRadius() + 8;
+  lay.nodes.forEach(function (node) {
+    var p = toScreen(node.x, node.y);
+    var dx = cx - p[0], dy = cy - p[1], d2 = dx * dx + dy * dy;
+    if (d2 <= hitR * hitR && d2 < bestD) { bestD = d2; best = node; }
+  });
+  if (!best) return false;
+  var p2 = toScreen(best.x, best.y);
+  var dx = cx - p2[0], dy = cy - p2[1];
+  var dist = Math.hypot(dx, dy);
+  var ang;
+  if (dist < starRadius() * 0.35) {
+    // 点正中心没有方向: 借 id 给个略微偏斜的向上漂浮方向
+    ang = -Math.PI / 2 + (((hashStr(best.id) % 121) - 60) / 180) * Math.PI;
+  } else {
+    ang = Math.atan2(dy, dx);
+  }
+  var s = Math.max(0.15, effScale());   // 屏幕像素 / 世界单位
+  var speed = 185 / s;                  // 屏幕速度 185px/s, 缩放后手感一致
+  best.vx = (best.vx || 0) + Math.cos(ang) * speed;
+  best.vy = (best.vy || 0) + Math.sin(ang) * speed;
+  var maxSpd = 520 / s;
+  var cur = Math.hypot(best.vx, best.vy);
+  if (cur > maxSpd) {
+    best.vx *= maxSpd / cur;
+    best.vy *= maxSpd / cur;
+  }
+  return true;
+}
+
 var MIN_ZOOM = 0.35, MAX_ZOOM = 14;  // 放大上限: 拉满时一颗星球约 390px 直径, 足够看清表面
 var drag = null;
 var pointers = new Map();
@@ -2040,6 +2366,7 @@ var suppressClick = false;
 
 // 以屏幕点 (ax, ay) 为锚点缩放: 锚点下的世界坐标保持不动
 function zoomAt(ax, ay, factor) {
+  clearFocus(false);
   var v = state.view;
   var nz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.zoom * factor));
   if (nz === v.zoom) return;
@@ -2052,12 +2379,14 @@ function zoomAt(ax, ay, factor) {
 }
 
 function panBy(dx, dy) {
+  clearFocus(false);
   state.view.panX += dx;
   state.view.panY += dy;
   state.view.userMoved = true;
 }
 
 function resetView() {
+  clearFocus(false);
   var v = state.view;
   v.zoom = 1;
   v.panX = 0;
@@ -2068,6 +2397,7 @@ function resetView() {
 
 // 指针事件统一鼠标/触控/手写笔: 单指拖拽平移, 双指捏合缩放
 canvas.addEventListener('pointerdown', function (e) {
+  if (e.pointerType === 'mouse' && e.button === 0 && state.mode === 'ok') kickNode(e.clientX, e.clientY);
   if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 1) {
