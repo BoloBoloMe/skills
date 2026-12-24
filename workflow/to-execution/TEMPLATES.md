@@ -7,6 +7,8 @@
 ```markdown
 # <变更标题> Execution Spec
 
+实施方案: `<系统临时目录下 PLAN 文件的绝对路径>` (仅供参考, 非权威输入)
+
 ## 权威输入
 
 - Product Spec: `<PRODUCT.md 路径>`
