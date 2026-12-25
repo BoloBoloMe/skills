@@ -1,2 +1,6 @@
-在 pi 中, subagent/子代理/开新会话 都是在 herdr 中开启新会话的代称, 调用 `use-herdr` skill 了解如何开启.
-派活 kind 用 `pi`; 选型: 写代码/实施 -> model `cli/glm`, thinking `max`; 审核/评审/独立验证 -> model `cli/gpt-sol`, thinking `high`; 我显式指定的 model/thinking/kind 优先. `glm-flash`/`deepseek-flash` 是 flash 模型, 只用于查资料, 摘要这类杂活, 不写代码也不审核; 其他任务由你显式选定 model 与 thinking, 不沿用客户端默认.
+subagent/子代理/开新会话 都是在 herdr 中开启新会话的代称, 调用 `use-herdr` skill 了解如何开启.
+派活优选我指定的 agent/model/thinking, 其他任务由你显式选定, 不沿用客户端默认.
+写代码/实施/默认 -> pi+`cli/deepseek-flash · high`;
+审核/评审/独立验证 -> 优选 pi+`cli/gpt-astra · medium`; 次选 agy-d+`Gemini Neon · high`; 兜底 pi+`cli/deepseek-flash · max`;
+Gemini 模型必须使用 `agy-d`, 使用前先确认本机是否有, 没有就选兜底.
+派活里的 agent 是启动入口, 不是 Herdr kind: `pi`->`pi`, `agy-d`->`agy`. `agent start --kind` 填 Herdr kind; 免审批入口 `agy-d` 用窗格命令启动, 再核实 Herdr 已识别为对应 kind.

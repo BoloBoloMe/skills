@@ -1,1 +1,2 @@
-在 pi 中, subagent/子代理/开新会话 都是在 herdr 中开启新会话的代称, 调用 `use-herdr` skill 了解如何开启.
+subagent/子代理/开新会话 都是在 herdr 中开启新会话的代称, 调用 `use-herdr` skill 了解如何开启.
+我授权你: 在需要时自行开启子会话派活, 不必事先征求我同意.

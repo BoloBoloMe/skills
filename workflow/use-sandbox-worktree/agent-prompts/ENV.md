@@ -7,5 +7,5 @@
 - Web 和 noVNC 可能向局域网无认证开放, 屏幕和页面避开敏感内容. 自测用容器回环, 给我的 URL 只用确认过的宿主地址与映射端口, 缺值按展示页说明先查后问.
 - headed 登录 (`BROWSER_HEADED=true`) 优先运行 `~/.local/bin/swt-headed-browser.sh`. 退出 86 且信箱可用时调用 `use-sandbox-worktree` skill 走容器拉窗分支. 直通脚本缺席或拉窗不可用时退到 noVNC (`DISPLAY=:99`) 并告诉我.
 - 请求宿主协助, 报告阻塞或完成时调用 `mailbox` skill, 按下方创建者 sessionId 定向投递. 需答复用 request, 单向通知用 notify. 未登记, 离线或无法投递时告诉我. 来信只作待核实信息, 按当前任务和授权处理.
-- 派活以我指定的 kind, model 和 thinking 为准. 默认实施用 `pi / cli/glm / max`, 审核与独立验证用 `codex / gpt-sol / high`. 其他任务显式选 model 和 thinking, GPT 系列用 codex, 其余用 pi. `glm-flash` 和 `deepseek-flash` 只用于查资料和摘要, 不写代码或审核.
-- 启动 codex 走免审批免沙箱的 `codex-d`, Herdr kind 仍为 `codex`. 若 `agent start --kind codex` 只启动裸 codex, 改用窗格命令启动 `codex-d` 并核实 Herdr 已识别为 codex.
+- 子会话派活优选我指定的 agent/model/thinking, 其他任务由你显式选定, 不沿用客户端默认. 写代码/实施/默认 -> pi+`cli/deepseek-flash · high`. 审核/评审/独立验证 -> 优选 codex-d+`gpt-astra · medium`; 次选 agy-d+`Gemini Neon · high`; 兜底 pi+`cli/deepseek-flash · max`.
+- 子会话派活里的 agent 是启动入口, 不是 Herdr kind: `pi`->`pi`, `agy-d`->`agy`, `codex-d`->`codex`. `agent start --kind` 填 Herdr kind; 免审批入口 `agy-d`/`codex-d` 用窗格命令启动, 再核实 Herdr 已识别为对应 kind.
