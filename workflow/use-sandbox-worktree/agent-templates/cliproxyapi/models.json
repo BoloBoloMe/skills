@@ -1,37 +1,7 @@
 {
   "schema": 1,
-  "version": "2026-12-16.1",
+  "version": "2026-12-27.1",
   "models": [
-    {
-      "id": "gpt-sol",
-      "name": "GPT Sol",
-      "reasoning": true,
-      "thinkingLevelMap": {
-        "off": null,
-        "minimal": null,
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "xhigh": "xhigh",
-        "max": "max"
-      },
-      "input": [
-        "text",
-        "image"
-      ],
-      "contextWindow": 872000,
-      "maxTokens": 128000,
-      "cost": {
-        "input": 2,
-        "output": 10,
-        "cacheRead": 0.1,
-        "cacheWrite": 2.5
-      },
-      "api": "openai-responses",
-      "compat": {
-        "supportsToolSearch": true
-      }
-    },
     {
       "id": "deepseek-flash",
       "name": "DeepSeek Flash",
@@ -167,59 +137,6 @@
   "codex_catalog": {
     "version": "0.162.1",
     "models": [
-      {
-        "slug": "gpt-sol",
-        "display_name": "GPT Sol (6.1)",
-        "description": "GPT-6.1 Sol for complex coding and professional work.",
-        "default_reasoning_level": "low",
-        "supported_reasoning_levels": [
-          {
-            "effort": "low",
-            "description": "Fast responses with lighter reasoning"
-          },
-          {
-            "effort": "medium",
-            "description": "Balances speed and reasoning depth for everyday tasks"
-          },
-          {
-            "effort": "high",
-            "description": "Greater reasoning depth for complex problems"
-          },
-          {
-            "effort": "xhigh",
-            "description": "Extra high reasoning depth for complex problems"
-          },
-          {
-            "effort": "max",
-            "description": "Maximum reasoning depth for the hardest problems"
-          }
-        ],
-        "shell_type": "shell_command",
-        "visibility": "list",
-        "supported_in_api": true,
-        "priority": 2,
-        "availability_nux": null,
-        "support_verbosity": true,
-        "default_verbosity": "low",
-        "apply_patch_tool_type": "freeform",
-        "truncation_policy": {
-          "mode": "tokens",
-          "limit": 10000
-        },
-        "input_modalities": [
-          "text",
-          "image"
-        ],
-        "supports_reasoning_summary_parameter": true,
-        "supports_reasoning_summaries": true,
-        "base_instructions": "You are Codex, an agent based on GPT-6. You and the user share one workspace, and your job is to collaborate with them until their intended goal is completely handled.",
-        "upgrade": null,
-        "experimental_supported_tools": [],
-        "context_window": 872000,
-        "max_context_window": 872000,
-        "prefer_websockets": false,
-        "use_responses_lite": false
-      },
       {
         "slug": "gpt-astra",
         "display_name": "GPT Astra (6.3)",
