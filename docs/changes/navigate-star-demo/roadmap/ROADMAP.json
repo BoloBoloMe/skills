@@ -1,0 +1,167 @@
+{
+  "schema_version": "0.0.1",
+  "title": "欧罗巴深潜计划 · 演示",
+  "destination": "冰下海洋首潜",
+  "notes": [
+    "本任务为虚构演示, 所有数据均为模拟.",
+    "点击星球查看任务详情, 按 Esc 回到全图."
+  ],
+  "milestones": {
+    "milestone-01": {
+      "title": "勘测冰壳",
+      "type": "research",
+      "question": "欧罗巴南极的哪片冰层适合着陆?",
+      "inputs": [],
+      "output_dir": null,
+      "blocked_by": [],
+      "status": "已关闭",
+      "close_summary": "模拟勘测完成, 选定南极平坦冰原作为候选着陆区.",
+      "artifacts": []
+    },
+    "milestone-02": {
+      "title": "着陆实景预演",
+      "type": "demo",
+      "question": "模拟低太阳高度角下的着陆视野, 确认阴影是否遮住裂隙.",
+      "inputs": [
+        {
+          "content": "勘测冰壳的任务结论",
+          "source": "milestone-01"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-01"
+      ],
+      "status": "进行中",
+      "close_summary": null,
+      "artifacts": []
+    },
+    "milestone-03": {
+      "title": "选择穿冰方案",
+      "type": "deliberate",
+      "question": "热熔探头和机械钻头之间, 如何平衡功耗与穿透深度?",
+      "inputs": [
+        {
+          "content": "勘测冰壳的任务结论",
+          "source": "milestone-01"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-01"
+      ],
+      "status": "进行中",
+      "close_summary": null,
+      "artifacts": []
+    },
+    "milestone-04": {
+      "title": "冰下通信实验",
+      "type": "poc",
+      "question": "中继器在厚冰下传回第一张海底图像需要多久?",
+      "inputs": [
+        {
+          "content": "着陆实景预演的任务结论",
+          "source": "milestone-02"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-02"
+      ],
+      "status": "待处理",
+      "close_summary": null,
+      "artifacts": []
+    },
+    "milestone-05": {
+      "title": "规划采样路径",
+      "type": "spec",
+      "question": "避开热泉区, 设计三条可安全返航的水下采样路线.",
+      "inputs": [
+        {
+          "content": "着陆实景预演的任务结论",
+          "source": "milestone-02"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-02"
+      ],
+      "status": "待处理",
+      "close_summary": null,
+      "artifacts": []
+    },
+    "milestone-06": {
+      "title": "组装深潜器",
+      "type": "implementation",
+      "question": "集成耐压舱, 定位装置和低温电源.",
+      "inputs": [
+        {
+          "content": "选择穿冰方案的任务结论",
+          "source": "milestone-03"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-03"
+      ],
+      "status": "待处理",
+      "close_summary": null,
+      "artifacts": []
+    },
+    "milestone-07": {
+      "title": "验证返航链路",
+      "type": "verification",
+      "question": "信号中断后, 探测器能否自主回到穿冰孔?",
+      "inputs": [
+        {
+          "content": "冰下通信实验的任务结论",
+          "source": "milestone-04"
+        },
+        {
+          "content": "规划采样路径的任务结论",
+          "source": "milestone-05"
+        },
+        {
+          "content": "组装深潜器的任务结论",
+          "source": "milestone-06"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-04",
+        "milestone-05",
+        "milestone-06"
+      ],
+      "status": "待处理",
+      "close_summary": null,
+      "artifacts": []
+    },
+    "milestone-08": {
+      "title": "首潜验收",
+      "type": "acceptance",
+      "question": "确认声呐数据, 水样记录和返航遥测齐全.",
+      "inputs": [
+        {
+          "content": "验证返航链路的任务结论",
+          "source": "milestone-07"
+        }
+      ],
+      "output_dir": null,
+      "blocked_by": [
+        "milestone-07"
+      ],
+      "status": "待处理",
+      "close_summary": null,
+      "artifacts": []
+    }
+  },
+  "unknown_seas": [
+    "冰层内部是否存在会使钻头偏航的盐水夹层?"
+  ],
+  "off_course": [
+    {
+      "what": "载人登陆",
+      "reason": "本次只演示无人探测器首潜."
+    }
+  ]
+}
